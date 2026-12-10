@@ -9,6 +9,7 @@ import { getReviewJsonSchema } from "../domain/review-schema.js";
 import { type ValidationIssue, validateReview } from "../domain/validator.js";
 import { readJsonFile, writeTextFile } from "../infra/fs.js";
 import { extractDiffPacketFromGit } from "../infra/git.js";
+import { renderHtmlReport } from "../render/html-renderer.js";
 
 const VERSION = "0.1.0";
 
@@ -160,7 +161,15 @@ function handleBuild(args: readonly string[]): number {
     return 1;
   }
 
-  throw new Error("HTML renderer is not wired yet (implemented in Step 5).");
+  const html = renderHtmlReport(packet, result.review);
+  if (values.out !== undefined) {
+    const outPath = resolve(values.out);
+    writeTextFile(outPath, html);
+    process.stdout.write(`${outPath}\n`);
+  } else {
+    process.stdout.write(html);
+  }
+  return 0;
 }
 
 function handleSchema(args: readonly string[]): void {
