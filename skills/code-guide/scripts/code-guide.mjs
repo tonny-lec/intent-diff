@@ -19949,20 +19949,137 @@ function suggestArchetype(language, text, symbols) {
   }
   return "transform";
 }
-function estimateSymbolEndLine(lines, startLine, symbols) {
-  let depth = 0;
-  let seenBrace = false;
+function nextNonEmptyTrimmed(lines, afterIdx) {
+  for (let i = afterIdx + 1; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return "";
+}
+function estimateSymbolEndLine(lines, matched, symbols) {
+  const startLine = matched.line;
+  const isFnLike = matched.kind === "function" || matched.kind === "component";
+  const isConst = matched.kind === "const";
+  let parenDepth = 0;
+  let seenParamsOpen = false;
+  let paramsClosed = false;
+  let seenEquals = false;
+  let awaitArrowBody = false;
+  let seenArrow = false;
+  let braceDepth = 0;
+  let seenBodyBrace = false;
+  const lex = {
+    inSingleQuote: false,
+    inDoubleQuote: false,
+    inTemplate: false,
+    inBlockComment: false
+  };
   for (let idx = startLine - 1; idx < lines.length; idx++) {
     const line = lines[idx] ?? "";
-    for (const ch of line) {
+    let escaped = false;
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c] ?? "";
+      const next = line[c + 1] ?? "";
+      if (lex.inBlockComment) {
+        if (ch === "*" && next === "/") {
+          lex.inBlockComment = false;
+          c++;
+        }
+        continue;
+      }
+      if (lex.inSingleQuote || lex.inDoubleQuote || lex.inTemplate) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (ch === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (lex.inSingleQuote && ch === "'") {
+          lex.inSingleQuote = false;
+        } else if (lex.inDoubleQuote && ch === '"') {
+          lex.inDoubleQuote = false;
+        } else if (lex.inTemplate && ch === "`") {
+          lex.inTemplate = false;
+        }
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        break;
+      }
+      if (ch === "/" && next === "*") {
+        lex.inBlockComment = true;
+        c++;
+        continue;
+      }
+      if (ch === "'") {
+        lex.inSingleQuote = true;
+        continue;
+      }
+      if (ch === '"') {
+        lex.inDoubleQuote = true;
+        continue;
+      }
+      if (ch === "`") {
+        lex.inTemplate = true;
+        continue;
+      }
+      if (ch === "(") {
+        if (isFnLike && !paramsClosed) {
+          seenParamsOpen = true;
+        }
+        if (isConst && seenEquals && !seenBodyBrace && !seenArrow) {
+          awaitArrowBody = true;
+        }
+        parenDepth++;
+        continue;
+      }
+      if (ch === ")") {
+        if (parenDepth > 0) {
+          parenDepth--;
+        }
+        if (isFnLike && seenParamsOpen && parenDepth === 0) {
+          paramsClosed = true;
+        }
+        continue;
+      }
+      if (isConst && !seenEquals && parenDepth === 0 && ch === "=") {
+        seenEquals = true;
+        continue;
+      }
+      if (isConst && seenEquals && !seenBodyBrace && parenDepth === 0 && ch === "<") {
+        awaitArrowBody = true;
+        continue;
+      }
+      if (isConst && seenEquals && parenDepth === 0 && ch === "=" && next === ">") {
+        seenArrow = true;
+        awaitArrowBody = false;
+        c++;
+        continue;
+      }
+      if (ch === ";" && isConst && seenArrow && !seenBodyBrace && parenDepth === 0) {
+        return idx + 1;
+      }
+      const canTrackBodyBrace = isFnLike ? paramsClosed && parenDepth === 0 : isConst ? (!awaitArrowBody || seenArrow) && parenDepth === 0 : true;
+      if (!canTrackBodyBrace && !seenBodyBrace) {
+        continue;
+      }
       if (ch === "{") {
-        depth++;
-        seenBrace = true;
+        braceDepth++;
+        seenBodyBrace = true;
       } else if (ch === "}") {
-        depth--;
+        braceDepth--;
       }
     }
-    if (seenBrace && depth <= 0) {
+    if (seenBodyBrace && braceDepth <= 0) {
+      if (isFnLike && nextNonEmptyTrimmed(lines, idx).startsWith("{")) {
+        seenBodyBrace = false;
+        braceDepth = 0;
+        continue;
+      }
       return idx + 1;
     }
   }
@@ -19995,7 +20112,7 @@ function resolveFocus(focusQuery, lines, symbols) {
       `Focus symbol "${trimmed}" was not found in static symbol hints. Pass a line range like --focus 10-60 instead.`
     );
   }
-  const endLine = estimateSymbolEndLine(lines, matched.line, symbols);
+  const endLine = estimateSymbolEndLine(lines, matched, symbols);
   return {
     query: trimmed,
     startLine: matched.line,

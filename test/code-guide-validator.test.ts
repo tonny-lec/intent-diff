@@ -253,6 +253,79 @@ describe("code-guide extractor, schemas, and validator", () => {
     }
   });
 
+  it("distinguishes signature braces, generics, strings/comments, and multiline arrows when focusing a symbol", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cg-focus-sig-"));
+    try {
+      const filePath = join(dir, "signatures.ts");
+      writeFileSync(
+        filePath,
+        [
+          "export function calculate(",
+          "  options: { amount: number },",
+          "): number {",
+          "  return options.amount * 2;",
+          "}",
+          "",
+          "export function build(",
+          "  options: { amount: number },",
+          "): {",
+          "  total: number;",
+          "} {",
+          "  return { total: options.amount };",
+          "}",
+          "",
+          "export function pick<T extends { id: string }>(",
+          "  item: T,",
+          "): string {",
+          '  const marker = "}"; // }',
+          "  return item.id + marker;",
+          "}",
+          "",
+          "export const format = (",
+          "  opts: { prefix: string },",
+          "): string => {",
+          "  return opts.prefix;",
+          "};",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const calc = extractCodeGuidePacket({
+        filePath,
+        cwd: dir,
+        focus: "calculate",
+      });
+      assert.equal(calc.focus?.startLine, 1);
+      assert.equal(calc.focus?.endLine, 5);
+
+      const build = extractCodeGuidePacket({
+        filePath,
+        cwd: dir,
+        focus: "build",
+      });
+      assert.equal(build.focus?.startLine, 7);
+      assert.equal(build.focus?.endLine, 13);
+
+      const pick = extractCodeGuidePacket({
+        filePath,
+        cwd: dir,
+        focus: "pick",
+      });
+      assert.equal(pick.focus?.startLine, 15);
+      assert.equal(pick.focus?.endLine, 20);
+
+      const format = extractCodeGuidePacket({
+        filePath,
+        cwd: dir,
+        focus: "format",
+      });
+      assert.equal(format.focus?.startLine, 22);
+      assert.equal(format.focus?.endLine, 26);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("exports valid JSON Schema and starter worksheet", () => {
     const dir = mkdtempSync(join(tmpdir(), "cg-ws-"));
     try {
