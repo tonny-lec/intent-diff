@@ -20409,10 +20409,20 @@ function escapeHtml(value) {
 
 // src/code-guide/html-renderer.ts
 var JA_LABELS = {
-  pageSubtitle: "\u5358\u4E00\u30D5\u30A1\u30A4\u30EB\u69CB\u9020\u30FB\u8A2D\u8A08\u30AC\u30A4\u30C9",
-  themeToggle: "\u30C6\u30FC\u30DE\u5207\u66FF",
+  guideTab: "\u30AC\u30A4\u30C9",
+  sourceTab: "\u30BD\u30FC\u30B9\u30B3\u30FC\u30C9",
+  tocHeading: "\u76EE\u6B21",
+  tocOverview: "\u5168\u4F53\u50CF\u30FB\u5165\u51FA\u529B",
+  tocAlgorithm: "\u30A2\u30EB\u30B4\u30EA\u30BA\u30E0",
+  tocDeclarative: "\u30EB\u30FC\u30EB\u30FB\u5951\u7D04",
+  tocMechanics: "\u69CB\u6587\u30FB\u4ED5\u7D44\u307F",
+  tocBoundaries: "\u5916\u90E8\u5883\u754C",
+  tocIdioms: "\u666E\u904D\u6982\u5FF5\u30FB\u30A4\u30C7\u30A3\u30AA\u30E0",
+  tocWatchouts: "\u524D\u63D0\u30FB\u9055\u548C\u611F",
+  tocApplied: "\u8A9E\u5F59\u30FB\u601D\u8003\u5B9F\u9A13",
+  themeToggle: "\u30C6\u30FC\u30DE",
   linesUnit: "\u884C",
-  focusPrefix: "\u30D5\u30A9\u30FC\u30AB\u30B9",
+  focusPrefix: "\u7BC4\u56F2",
   sec1Title: "1. \u5168\u4F53\u50CF\u3068\u5165\u51FA\u529B",
   sec2Algorithm: "2. \u65E5\u672C\u8A9E\u30A2\u30EB\u30B4\u30EA\u30BA\u30E0",
   sec2Declarative: "2. \u5B9A\u7FA9\u3059\u308B\u30EB\u30FC\u30EB\u30FB\u5951\u7D04\u4E00\u89A7",
@@ -20428,21 +20438,23 @@ var JA_LABELS = {
   noneLabel: "\u306A\u3057",
   callers: "\u547C\u3073\u51FA\u3057\u5143\uFF08\u88CF\u53D6\u308A\uFF09",
   noCallers: "\u8A72\u5F53\u306A\u3057 / \u30D5\u30A1\u30A4\u30EB\u5358\u4F53\u3067\u306F\u672A\u7279\u5B9A",
-  flowTitle: "\u51E6\u7406\u30FB\u30C7\u30FC\u30BF\u30D5\u30ED\u30FC\u56F3",
-  coreGroupTitle: "\u4E2D\u6838\u30ED\u30B8\u30C3\u30AF\uFF08\u8A73\u7D30\u89E3\u8AAC\uFF09",
-  supportingGroupTitle: "\u88DC\u52A9\u51E6\u7406\uFF08\u8981\u7D04\uFF09",
+  flowTitle: "\u51E6\u7406\u30FB\u30C7\u30FC\u30BF\u30D5\u30ED\u30FC",
+  coreGroupTitle: "\u4E2D\u6838\u30ED\u30B8\u30C3\u30AF",
+  supportingGroupTitle: "\u88DC\u52A9\u51E6\u7406",
   boilerplateSummary: (count) => `\u5B9A\u578B\u30FB\u6C7A\u307E\u308A\u6587\u53E5\uFF08${count}\u4EF6\u30FB\u30AF\u30EA\u30C3\u30AF\u3067\u5C55\u958B\uFF09`,
   whatLabel: "\u4F55\u3092\u3057\u3066\u3044\u308B\u304B",
   whyLabel: "\u306A\u305C\u3053\u306E\u66F8\u304D\u65B9\u304B",
   alternativeLabel: "\u5225\u306E\u66F8\u304D\u65B9\u3068\u306E\u6BD4\u8F03",
   traceTitle: "\u30B5\u30F3\u30D7\u30EB\u5024\u30C8\u30EC\u30FC\u30B9",
+  inlineCodeSummary: (range) => `\u8A72\u5F53\u30B3\u30FC\u30C9\u3092\u898B\u308B (${formatLineLabel(range)})`,
+  openInSourceTab: "\u30BD\u30FC\u30B9\u5168\u4F53\u3067\u958B\u304F",
   explicitImport: "\u660E\u793A import",
   implicitFramework: "\u6697\u9ED9\u306EFW\u5951\u7D04",
   noBoundaries: "\u5916\u90E8\u4F9D\u5B58\u30FB\u6697\u9ED9\u5951\u7D04\u306E\u7279\u8A18\u4E8B\u9805\u306A\u3057",
   universalConcept: "\u666E\u904D\u7684\u306A\u6982\u5FF5",
   languageForm: "\u3053\u306E\u8A00\u8A9E\u30FBFW\u3067\u306E\u66F8\u304D\u65B9",
   noIdioms: "\u7279\u7B46\u3059\u3079\u304D\u8A00\u8A9E\u56FA\u6709\u30A4\u30C7\u30A3\u30AA\u30E0\u306A\u3057",
-  impactLabel: "\u5F71\u97FF\u30FB\u30EA\u30B9\u30AF",
+  impactLabel: "\u5F71\u97FF",
   noWatchouts: "\u7279\u7B46\u3059\u3079\u304D\u9055\u548C\u611F\u30FB\u58CA\u308C\u65B9\u306A\u3057",
   vocabularyTitle: "AI\u306B\u6307\u793A\u3059\u308B\u305F\u3081\u306E\u6280\u8853\u30AD\u30FC\u30EF\u30FC\u30C9",
   aiPromptPhrase: "AI\u3078\u306E\u6307\u793A\u30D5\u30EC\u30FC\u30BA",
@@ -20454,9 +20466,9 @@ var JA_LABELS = {
   approachLabel: "\u8A2D\u8A08\u4E0A\u306E\u76F4\u3057\u65B9",
   aiPromptExampleLabel: "AI\u3078\u306E\u5177\u4F53\u7684\u6307\u793A\u6587\u4F8B",
   pitfallLabel: "\u58CA\u3057\u3084\u3059\u3044\u6CE8\u610F\u70B9",
-  codePaneTitle: "\u5B9F\u30BD\u30FC\u30B9\u30B3\u30FC\u30C9",
+  backToGuide: "\u2190 \u30AC\u30A4\u30C9\u306B\u623B\u308B",
   clearHighlight: "\u9078\u629E\u89E3\u9664",
-  activeRangeNone: "\u884C\u30EA\u30F3\u30AF\u3092\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u5F37\u8ABF\u8868\u793A",
+  activeRangeNone: "\u5168\u4F53\u8868\u793A",
   archetypes: {
     transform: "\u30C7\u30FC\u30BF\u5909\u63DB",
     workflow: "I/O\u30FB\u5236\u5FA1\u30D5\u30ED\u30FC",
@@ -20495,8 +20507,18 @@ var JA_LABELS = {
   }
 };
 var EN_LABELS = {
-  pageSubtitle: "Single-File Code Comprehension Guide",
-  themeToggle: "Toggle Theme",
+  guideTab: "Guide",
+  sourceTab: "Source Code",
+  tocHeading: "Contents",
+  tocOverview: "Overview",
+  tocAlgorithm: "Algorithm",
+  tocDeclarative: "Contracts",
+  tocMechanics: "Mechanics",
+  tocBoundaries: "Boundaries",
+  tocIdioms: "Idioms",
+  tocWatchouts: "Watchouts",
+  tocApplied: "Prompting & Quiz",
+  themeToggle: "Theme",
   linesUnit: "lines",
   focusPrefix: "Focus",
   sec1Title: "1. Overview & Contract",
@@ -20522,6 +20544,8 @@ var EN_LABELS = {
   whyLabel: "Why written this way",
   alternativeLabel: "Compared to alternatives",
   traceTitle: "Sample Data Trace",
+  inlineCodeSummary: (range) => `View source slice (${formatLineLabel(range)})`,
+  openInSourceTab: "Open in Source tab",
   explicitImport: "Explicit Import",
   implicitFramework: "Implicit Framework Contract",
   noBoundaries: "No notable external boundaries.",
@@ -20540,9 +20564,9 @@ var EN_LABELS = {
   approachLabel: "How to Restructure",
   aiPromptExampleLabel: "Example Prompt for AI",
   pitfallLabel: "Easy Pitfall to Avoid",
-  codePaneTitle: "Source Code",
+  backToGuide: "\u2190 Back to Guide",
   clearHighlight: "Clear",
-  activeRangeNone: "Click any line chip to highlight",
+  activeRangeNone: "Full file",
   archetypes: {
     transform: "Data Transform",
     workflow: "Workflow & I/O",
@@ -20583,117 +20607,133 @@ var EN_LABELS = {
 function formatLineLabel(range) {
   return range.startLine === range.endLine ? `L${range.startLine}` : `L${range.startLine}\u2013L${range.endLine}`;
 }
-function renderLineJumpButton(range) {
-  return `<button type="button" class="cg-jump" data-jump-start="${range.startLine}" data-jump-end="${range.endLine}">${escapeHtml(formatLineLabel(range))}</button>`;
+function renderLineLink(range) {
+  return `<button type="button" class="cg-line-link" data-jump-start="${range.startLine}" data-jump-end="${range.endLine}">${escapeHtml(formatLineLabel(range))}</button>`;
 }
-function renderEvidenceBadge(kind, labels) {
-  return `<span class="cg-badge cg-ev-${escapeHtml(kind)}">${escapeHtml(labels.evidence[kind])}</span>`;
+function renderEvidenceTag(kind, labels) {
+  return `<span class="cg-quiet-tag cg-ev-${escapeHtml(kind)}">${escapeHtml(labels.evidence[kind])}</span>`;
 }
 function renderCopyButton(text, labels) {
-  return `<button type="button" class="cg-copy" data-copy-text="${escapeHtml(text)}" data-copy-label="${escapeHtml(labels.copyLabel)}" data-copied-label="${escapeHtml(labels.copiedLabel)}">${escapeHtml(labels.copyLabel)}</button>`;
+  return `<button type="button" class="cg-btn cg-btn-sm cg-copy" data-copy-text="${escapeHtml(text)}" data-copy-label="${escapeHtml(labels.copyLabel)}" data-copied-label="${escapeHtml(labels.copiedLabel)}">${escapeHtml(labels.copyLabel)}</button>`;
 }
-function renderFlowDiagram(steps, labels) {
-  const nodes = steps.map((step, index) => {
-    const jump = step.lineRange !== void 0 ? renderLineJumpButton(step.lineRange) : "";
-    const arrow = index < steps.length - 1 ? `<div class="cg-flow-arrow" aria-hidden="true">\u2192</div>` : "";
-    return `<div class="cg-flow-node cg-flow-${escapeHtml(step.kind)}">
-  <div class="cg-flow-head">
-    <span class="cg-flow-kind">${escapeHtml(labels.flowKinds[step.kind])}</span>
-    ${jump}
+function renderInlineSlice(packet, range, labels) {
+  const start = Math.max(1, range.startLine);
+  const end = Math.min(packet.totalLines, range.endLine);
+  const rows = [];
+  for (let lineNum = start; lineNum <= end; lineNum++) {
+    const content = packet.lines[lineNum - 1] ?? "";
+    rows.push(
+      `<tr><td class="cg-snippet-num">${lineNum}</td><td class="cg-snippet-code">${content.length > 0 ? escapeHtml(content) : " "}</td></tr>`
+    );
+  }
+  return `<details class="cg-inline-code">
+  <summary>
+    <span>${escapeHtml(labels.inlineCodeSummary(range))}</span>
+    <span class="cg-inline-actions">${renderLineLink(range)}</span>
+  </summary>
+  <div class="cg-snippet-wrap">
+    <table class="cg-snippet-table"><tbody>${rows.join("")}</tbody></table>
   </div>
-  <div class="cg-flow-label">${escapeHtml(step.label)}</div>
-  <div class="cg-flow-detail">${escapeHtml(step.detail)}</div>
-</div>${arrow}`;
+</details>`;
+}
+function renderFlowTimeline(steps, labels) {
+  const items = steps.map((step, index) => {
+    const jump = step.lineRange !== void 0 ? renderLineLink(step.lineRange) : "";
+    return `<li class="cg-flow-step cg-flow-${escapeHtml(step.kind)}">
+  <span class="cg-flow-dot" aria-hidden="true">${index + 1}</span>
+  <div class="cg-flow-content">
+    <div class="cg-flow-title-row">
+      <div class="cg-flow-title-left">
+        <span class="cg-quiet-tag">${escapeHtml(labels.flowKinds[step.kind])}</span>
+        <strong>${escapeHtml(step.label)}</strong>
+      </div>
+      ${jump}
+    </div>
+    <p class="cg-flow-detail">${escapeHtml(step.detail)}</p>
+  </div>
+</li>`;
   }).join("");
   return `<div class="cg-subsection">
-  <div class="cg-subhead">${escapeHtml(labels.flowTitle)}</div>
-  <div class="cg-flow-strip">${nodes}</div>
+  <h3 class="cg-subhead">${escapeHtml(labels.flowTitle)}</h3>
+  <ol class="cg-flow-timeline">${items}</ol>
 </div>`;
 }
-function renderSectionCard(section, labels, compact) {
+function renderSectionItem(section, packet, labels, compact) {
   const symbolsHtml = section.symbols !== void 0 && section.symbols.length > 0 ? `<div class="cg-symbol-row">${section.symbols.map((s) => `<code>${escapeHtml(s)}</code>`).join("")}</div>` : "";
-  const evidenceNoteHtml = section.evidenceNote !== void 0 ? `<div class="cg-ev-note">${escapeHtml(section.evidenceNote)}</div>` : "";
+  const evidenceNoteHtml = section.evidenceNote !== void 0 ? `<p class="cg-ev-note">${escapeHtml(section.evidenceNote)}</p>` : "";
   if (compact) {
-    return `<article class="cg-card cg-card-compact" data-jump-start="${section.lineRange.startLine}" data-jump-end="${section.lineRange.endLine}">
-  <div class="cg-card-head">
-    <div class="cg-card-title-wrap">
-      <span class="cg-badge cg-tier-${escapeHtml(section.tier)}">${escapeHtml(labels.tiers[section.tier])}</span>
-      <h4>${escapeHtml(section.title)}</h4>
+    return `<div class="cg-row-item">
+  <div class="cg-row-head">
+    <div class="cg-row-title">
+      <span class="cg-quiet-tag">${escapeHtml(labels.tiers[section.tier])}</span>
+      <strong>${escapeHtml(section.title)}</strong>
+      ${renderEvidenceTag(section.evidence, labels)}
     </div>
-    <div class="cg-card-meta">
-      ${renderEvidenceBadge(section.evidence, labels)}
-      ${renderLineJumpButton(section.lineRange)}
-    </div>
+    ${renderLineLink(section.lineRange)}
   </div>
   ${symbolsHtml}
-  <p class="cg-compact-text">${escapeHtml(section.what)} \u2014 <span class="cg-muted">${escapeHtml(section.why)}</span></p>
+  <p class="cg-row-body">${escapeHtml(section.what)} <span class="cg-muted">\u2014 ${escapeHtml(section.why)}</span></p>
   ${evidenceNoteHtml}
-</article>`;
+</div>`;
   }
-  const altHtml = section.alternative !== void 0 ? `<div class="cg-field">
-      <div class="cg-field-label">${escapeHtml(labels.alternativeLabel)}</div>
-      <p>${escapeHtml(section.alternative)}</p>
-    </div>` : "";
-  const traceHtml = section.traceExample !== void 0 ? `<div class="cg-trace">
-      <div class="cg-field-label">${escapeHtml(labels.traceTitle)}: ${escapeHtml(section.traceExample.scenario)}</div>
-      <div class="cg-trace-steps">
-        ${section.traceExample.steps.map(
-    (st, idx) => `<div class="cg-trace-step">
-          <span class="cg-trace-num">${idx + 1}</span>
-          <div class="cg-trace-body">
-            <div class="cg-trace-label">${escapeHtml(st.label)}</div>
-            <code class="cg-trace-val">${escapeHtml(st.value)}</code>
-            ${st.note !== void 0 ? `<div class="cg-trace-note">${escapeHtml(st.note)}</div>` : ""}
-          </div>
-        </div>`
+  const altHtml = section.alternative !== void 0 ? `<div class="cg-prose-block">
+    <div class="cg-prose-label">${escapeHtml(labels.alternativeLabel)}</div>
+    <p>${escapeHtml(section.alternative)}</p>
+  </div>` : "";
+  const traceHtml = section.traceExample !== void 0 ? `<div class="cg-trace-block">
+    <div class="cg-prose-label">${escapeHtml(labels.traceTitle)}: ${escapeHtml(section.traceExample.scenario)}</div>
+    <ol class="cg-trace-list">
+      ${section.traceExample.steps.map(
+    (st) => `<li>
+        <span class="cg-trace-label">${escapeHtml(st.label)}</span>
+        <code class="cg-trace-val">${escapeHtml(st.value)}</code>
+        ${st.note !== void 0 ? `<span class="cg-muted">\u2014 ${escapeHtml(st.note)}</span>` : ""}
+      </li>`
   ).join("")}
-      </div>
-    </div>` : "";
-  return `<article class="cg-card cg-card-core">
-  <div class="cg-card-head">
-    <div class="cg-card-title-wrap">
-      <span class="cg-badge cg-tier-core">${escapeHtml(labels.tiers.core)}</span>
-      <h4>${escapeHtml(section.title)}</h4>
+    </ol>
+  </div>` : "";
+  return `<article class="cg-core-entry">
+  <div class="cg-row-head">
+    <div class="cg-row-title">
+      <h3 class="cg-h3">${escapeHtml(section.title)}</h3>
+      ${renderEvidenceTag(section.evidence, labels)}
     </div>
-    <div class="cg-card-meta">
-      ${renderEvidenceBadge(section.evidence, labels)}
-      ${renderLineJumpButton(section.lineRange)}
-    </div>
+    ${renderLineLink(section.lineRange)}
   </div>
   ${symbolsHtml}
   ${evidenceNoteHtml}
-  <div class="cg-field">
-    <div class="cg-field-label">${escapeHtml(labels.whatLabel)}</div>
+  <div class="cg-prose-block">
+    <div class="cg-prose-label">${escapeHtml(labels.whatLabel)}</div>
     <p>${escapeHtml(section.what)}</p>
   </div>
-  <div class="cg-field">
-    <div class="cg-field-label">${escapeHtml(labels.whyLabel)}</div>
+  <div class="cg-prose-block">
+    <div class="cg-prose-label">${escapeHtml(labels.whyLabel)}</div>
     <p>${escapeHtml(section.why)}</p>
   </div>
   ${altHtml}
   ${traceHtml}
+  ${renderInlineSlice(packet, section.lineRange, labels)}
 </article>`;
 }
 function renderBoundaries(items, labels) {
   if (items.length === 0) {
     return `<p class="cg-muted">${escapeHtml(labels.noBoundaries)}</p>`;
   }
-  return `<div class="cg-list-grid">
+  return `<div class="cg-row-list">
   ${items.map((item) => {
     const kindLabel = item.kind === "explicit-import" ? labels.explicitImport : labels.implicitFramework;
-    const jump = item.lineRange !== void 0 ? renderLineJumpButton(item.lineRange) : "";
-    return `<div class="cg-mini-card">
-    <div class="cg-card-head">
-      <div class="cg-card-title-wrap">
-        <span class="cg-badge cg-boundary-${escapeHtml(item.kind)}">${escapeHtml(kindLabel)}</span>
+    const tagClass = item.kind === "implicit-framework" ? "cg-tag-warn" : "";
+    const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
+    return `<div class="cg-row-item">
+    <div class="cg-row-head">
+      <div class="cg-row-title">
+        <span class="cg-quiet-tag ${tagClass}">${escapeHtml(kindLabel)}</span>
         <code>${escapeHtml(item.name)}</code>
+        ${renderEvidenceTag(item.evidence, labels)}
       </div>
-      <div class="cg-card-meta">
-        ${renderEvidenceBadge(item.evidence, labels)}
-        ${jump}
-      </div>
+      ${jump}
     </div>
-    <p>${escapeHtml(item.assumption)}</p>
+    <p class="cg-row-body">${escapeHtml(item.assumption)}</p>
   </div>`;
   }).join("")}
 </div>`;
@@ -20702,25 +20742,20 @@ function renderIdioms(items, labels) {
   if (items.length === 0) {
     return `<p class="cg-muted">${escapeHtml(labels.noIdioms)}</p>`;
   }
-  return `<div class="cg-list-grid">
+  return `<div class="cg-bar-list">
   ${items.map(
-    (item) => `<div class="cg-mini-card">
-    <div class="cg-card-head">
-      <span class="cg-badge cg-axis">${escapeHtml(labels.idiomAxes[item.axis])}</span>
-      ${renderLineJumpButton(item.lineRange)}
-    </div>
-    <div class="cg-contrast">
-      <div class="cg-contrast-col">
-        <div class="cg-field-label">${escapeHtml(labels.universalConcept)}</div>
-        <div class="cg-contrast-val">${escapeHtml(item.universalConcept)}</div>
+    (item) => `<div class="cg-bar-item cg-bar-accent">
+    <div class="cg-row-head">
+      <div class="cg-row-title">
+        <span class="cg-quiet-tag cg-tag-accent">${escapeHtml(labels.idiomAxes[item.axis])}</span>
       </div>
-      <div class="cg-contrast-arrow" aria-hidden="true">\u2194</div>
-      <div class="cg-contrast-col">
-        <div class="cg-field-label">${escapeHtml(labels.languageForm)}</div>
-        <div class="cg-contrast-val"><code>${escapeHtml(item.languageForm)}</code></div>
-      </div>
+      ${renderLineLink(item.lineRange)}
     </div>
-    <p>${escapeHtml(item.explanation)}</p>
+    <div class="cg-idiom-pair">
+      <div><span class="cg-prose-label">${escapeHtml(labels.universalConcept)}:</span> ${escapeHtml(item.universalConcept)}</div>
+      <div><span class="cg-prose-label">${escapeHtml(labels.languageForm)}:</span> <code>${escapeHtml(item.languageForm)}</code></div>
+    </div>
+    <p class="cg-row-body">${escapeHtml(item.explanation)}</p>
   </div>`
   ).join("")}
 </div>`;
@@ -20729,21 +20764,21 @@ function renderWatchouts(items, labels) {
   if (items.length === 0) {
     return `<p class="cg-muted">${escapeHtml(labels.noWatchouts)}</p>`;
   }
-  return `<div class="cg-list-grid">
+  return `<div class="cg-bar-list">
   ${items.map((item) => {
-    const jump = item.lineRange !== void 0 ? renderLineJumpButton(item.lineRange) : "";
-    return `<div class="cg-mini-card cg-watchout-${escapeHtml(item.kind)}">
-    <div class="cg-card-head">
-      <div class="cg-card-title-wrap">
-        <span class="cg-badge cg-wk-${escapeHtml(item.kind)}">${escapeHtml(labels.watchoutKinds[item.kind])}</span>
-        <h4>${escapeHtml(item.title)}</h4>
+    const barClass = item.kind === "failure-mode" ? "cg-bar-danger" : item.kind === "ai-watchout" ? "cg-bar-warn" : "cg-bar-accent";
+    const tagClass = item.kind === "failure-mode" ? "cg-tag-danger" : item.kind === "ai-watchout" ? "cg-tag-warn" : "cg-tag-accent";
+    const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
+    return `<div class="cg-bar-item ${barClass}">
+    <div class="cg-row-head">
+      <div class="cg-row-title">
+        <span class="cg-quiet-tag ${tagClass}">${escapeHtml(labels.watchoutKinds[item.kind])}</span>
+        <strong>${escapeHtml(item.title)}</strong>
+        ${renderEvidenceTag(item.evidence, labels)}
       </div>
-      <div class="cg-card-meta">
-        ${renderEvidenceBadge(item.evidence, labels)}
-        ${jump}
-      </div>
+      ${jump}
     </div>
-    <p>${escapeHtml(item.detail)}</p>
+    <p class="cg-row-body">${escapeHtml(item.detail)}</p>
     <p class="cg-impact"><strong>${escapeHtml(labels.impactLabel)}:</strong> ${escapeHtml(item.impact)}</p>
   </div>`;
   }).join("")}
@@ -20764,22 +20799,22 @@ function buildCoreLineSet(sections) {
 var CODE_GUIDE_CSS = `
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f8fafc, #0d1117);
+  --bg: light-dark(#fcfcfd, #0d1117);
   --surface: light-dark(#ffffff, #161b22);
-  --surface-subtle: light-dark(#f1f5f9, #1c2128);
-  --border: light-dark(#e2e8f0, #2d333b);
-  --border-strong: light-dark(#cbd5e1, #3b434d);
-  --text: light-dark(#0f172a, #e6edf3);
-  --text-muted: light-dark(#475569, #8b949e);
+  --surface-subtle: light-dark(#f4f5f7, #1c2128);
+  --border: light-dark(#e5e7eb, #2d333b);
+  --border-strong: light-dark(#d0d7de, #3b434d);
+  --text: light-dark(#17191c, #e6edf3);
+  --text-muted: light-dark(#646c75, #8b949e);
   --accent: light-dark(#0969da, #58a6ff);
-  --accent-soft: light-dark(#eff6ff, #15253a);
-  --ok: light-dark(#15803d, #3fb950);
-  --ok-soft: light-dark(#f0fdf4, #13281d);
-  --warn: light-dark(#a16207, #d29922);
-  --warn-soft: light-dark(#fefce8, #2a2112);
-  --danger: light-dark(#b91c1c, #f85149);
-  --danger-soft: light-dark(#fef2f2, #31171a);
-  --highlight: light-dark(#fef08a, #3b2e13);
+  --accent-soft: light-dark(#edf5ff, #15253a);
+  --ok: light-dark(#1a7f37, #3fb950);
+  --ok-soft: light-dark(#eafaf1, #13281d);
+  --warn: light-dark(#9a6700, #d29922);
+  --warn-soft: light-dark(#fff8db, #2a2112);
+  --danger: light-dark(#cf222e, #f85149);
+  --danger-soft: light-dark(#ffebe9, #31171a);
+  --highlight: light-dark(#fff8c5, #3b2e13);
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -20789,316 +20824,498 @@ var CODE_GUIDE_CSS = `
 body {
   margin: 0;
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 14.5px;
+  line-height: 1.72;
   color: var(--text);
   background: var(--bg);
 }
 code {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 12.5px;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--surface-subtle);
 }
+p { margin: 0; }
 .cg-topbar {
   position: sticky;
   top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.cg-topbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cg-brand { font-weight: 700; font-size: 15px; }
+.cg-filepath {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-tab-group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+.cg-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cg-tab-btn:hover { color: var(--text); }
+.cg-tab-btn[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.cg-tab-count { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+.cg-topbar-right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .cg-topbar { grid-template-columns: 1fr; justify-items: start; }
+  .cg-topbar-right { justify-content: flex-start; }
+}
+.cg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cg-btn:hover { background: var(--surface-subtle); }
+.cg-btn-sm { min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.cg-btn-subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.cg-btn-subtle:hover { background: var(--surface-subtle); color: var(--text); }
+
+/* Editorial Shell */
+.cg-editorial-shell {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 32px 24px 72px;
+  display: grid;
+  grid-template-columns: 185px minmax(0, 740px);
+  gap: 40px;
+  align-items: start;
+}
+.cg-toc-rail {
+  position: sticky;
+  top: 74px;
+  display: grid;
+  gap: 3px;
+  font-size: 12.5px;
+}
+.cg-toc-heading {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  padding-left: 8px;
+}
+.cg-toc-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+.cg-toc-link:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.cg-toc-link.is-active {
+  color: var(--text);
+  font-weight: 600;
+  border-left-color: var(--accent);
+}
+.cg-toc-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+@media (max-width: 900px) {
+  .cg-editorial-shell {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding-top: 20px;
+  }
+  .cg-toc-rail {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .cg-toc-heading { display: none; }
+  .cg-toc-link { border-left: none; padding: 3px 8px; }
+}
+
+.cg-editorial-doc { display: grid; gap: 0; }
+.cg-doc-section {
+  padding: 32px 0;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 72px;
+}
+.cg-doc-section:first-child { padding-top: 0; border-top: none; }
+.cg-doc-title {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  word-break: break-word;
+}
+.cg-doc-lead {
+  font-size: 15.5px;
+  line-height: 1.68;
+  color: var(--text);
+}
+.cg-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+}
+.cg-h2 {
+  margin: 0 0 18px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.cg-h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.cg-subhead {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin: 22px 0 10px;
+}
+.cg-muted { color: var(--text-muted); font-size: 13px; }
+.cg-quiet-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+.cg-tag-accent, .cg-ev-idiom { background: var(--accent-soft); color: var(--accent); }
+.cg-ev-fact { background: var(--ok-soft); color: var(--ok); }
+.cg-tag-warn, .cg-ev-inference { background: var(--warn-soft); color: var(--warn); }
+.cg-tag-danger { background: var(--danger-soft); color: var(--danger); }
+
+.cg-line-link {
+  border: none;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  padding: 0 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cg-line-link:hover { background: var(--accent-soft); }
+
+.cg-context-quote {
+  margin: 20px 0 0;
+  padding: 4px 0 4px 16px;
+  border-left: 2.5px solid var(--border-strong);
+  color: var(--text);
+}
+.cg-context-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.cg-kv-list {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.cg-kv-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  align-items: baseline;
+}
+@media (max-width: 640px) {
+  .cg-kv-row { grid-template-columns: 1fr; gap: 4px; }
+}
+.cg-kv-key { font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
+.cg-kv-val ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Vertical Flow Timeline */
+.cg-subsection { margin-top: 22px; }
+.cg-flow-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0 12px;
+  border-left: 2px solid var(--border);
+  display: grid;
+  gap: 16px;
+}
+.cg-flow-step {
+  position: relative;
+  padding-left: 18px;
+}
+.cg-flow-dot {
+  position: absolute;
+  left: -23px;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cg-flow-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cg-flow-title-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cg-flow-detail { margin-top: 3px; color: var(--text-muted); font-size: 13.5px; }
+
+/* Algorithm list */
+.cg-algo-list {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+}
+.cg-algo-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.cg-algo-item:last-child { border-bottom: none; padding-bottom: 0; }
+
+/* Boxless Core Mechanics & Left-Bar Lists */
+.cg-core-list { display: grid; gap: 28px; }
+.cg-core-entry {
+  border-left: 2.5px solid var(--accent);
+  padding-left: 16px;
+}
+.cg-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cg-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cg-symbol-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cg-ev-note { margin-top: 6px; font-size: 12.5px; color: var(--warn); }
+.cg-prose-block { margin-top: 12px; }
+.cg-prose-label { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px; }
+.cg-trace-block {
+  margin-top: 14px;
+  padding: 10px 0 4px 14px;
+  border-left: 2px solid var(--border-strong);
+}
+.cg-trace-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 13.5px;
+}
+.cg-trace-label { font-weight: 600; margin-right: 6px; }
+
+/* Inline Collapsible Source Slice */
+.cg-inline-code { margin-top: 12px; }
+.cg-inline-code > summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.cg-inline-code > summary:hover { color: var(--text); }
+.cg-snippet-wrap {
+  margin-top: 8px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.cg-snippet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.cg-snippet-num {
+  width: 42px;
+  text-align: right;
+  padding: 1px 10px 1px 6px;
+  color: var(--text-muted);
+  user-select: none;
+  border-right: 1px solid var(--border);
+}
+.cg-snippet-code { white-space: pre-wrap; word-break: break-word; padding: 1px 10px; }
+
+.cg-row-list { border-top: 1px solid var(--border); }
+.cg-row-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.cg-row-body { margin-top: 6px; }
+
+.cg-boilerplate, .cg-reveal {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+}
+.cg-boilerplate > summary, .cg-reveal > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.cg-boilerplate > summary:hover, .cg-reveal > summary:hover { color: var(--text); }
+.cg-boilerplate > .cg-row-list { margin-top: 12px; }
+
+.cg-bar-list { display: grid; gap: 20px; }
+.cg-bar-item { padding-left: 16px; border-left: 2.5px solid var(--border-strong); }
+.cg-bar-accent { border-left-color: var(--accent); }
+.cg-bar-warn { border-left-color: var(--warn); }
+.cg-bar-danger { border-left-color: var(--danger); }
+.cg-idiom-pair { margin-top: 6px; display: grid; gap: 4px; font-size: 14px; }
+.cg-impact { margin-top: 6px; font-size: 13px; color: var(--danger); }
+
+.cg-vocab-phrase {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 6px 0 6px 12px;
+  border-left: 2px solid var(--accent);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.cg-thought-block {
+  margin-top: 24px;
+  padding-left: 16px;
+  border-left: 2.5px solid var(--accent);
+}
+.cg-thought-q { font-size: 15.5px; font-weight: 600; margin-top: 4px; }
+.cg-reveal-body { margin-top: 12px; display: grid; gap: 4px; }
+
+/* Source Code Tab Panel */
+.cg-source-shell {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px 24px 64px;
+}
+.cg-source-toolbar {
+  position: sticky;
+  top: 53px;
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 10px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-.cg-title-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.cg-brand { font-weight: 700; font-size: 15px; }
-.cg-filepath { font-family: var(--mono); font-size: 13px; color: var(--accent); font-weight: 600; }
-.cg-meta-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.cg-pill {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text-muted);
-  font-family: var(--mono);
-}
-.cg-btn {
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.cg-btn:hover { background: var(--surface-subtle); }
-.cg-workspace {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
-}
-@media (min-width: 960px) {
-  .cg-workspace {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    height: calc(100vh - 54px);
-  }
-  .cg-guide-pane, .cg-code-pane {
-    overflow-y: auto;
-    height: 100%;
-  }
-}
-.cg-guide-pane {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.cg-code-pane {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-}
-@media (min-width: 960px) {
-  .cg-code-pane {
-    border-top: none;
-    border-left: 1px solid var(--border);
-  }
-}
-.cg-code-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--surface-subtle);
-  border-bottom: 1px solid var(--border);
-}
-.cg-code-status { font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
-.cg-section {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px 18px;
-}
-.cg-section > h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 8px;
-}
-.cg-one-liner {
-  margin: 0 0 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.cg-context-box {
-  background: var(--accent-soft);
-  border-left: 3px solid var(--accent);
-  padding: 8px 12px;
-  border-radius: 4px;
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-.cg-contract-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
+  padding: 10px 0;
   margin-bottom: 12px;
-}
-.cg-contract-box {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  background: var(--surface-subtle);
-}
-.cg-contract-box ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
-.cg-subhead { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; }
-.cg-subsection { margin-top: 12px; }
-.cg-flow-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-}
-.cg-flow-node {
-  flex: 1 1 140px;
-  max-width: 240px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 8px 10px;
-  background: var(--surface-subtle);
-}
-.cg-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
-.cg-flow-kind { font-size: 11px; font-weight: 700; color: var(--accent); }
-.cg-flow-label { font-weight: 600; font-size: 13px; }
-.cg-flow-detail { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.cg-flow-arrow { display: flex; align-items: center; color: var(--text-muted); font-weight: 700; }
-.cg-algo-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
-.cg-algo-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.cg-list-grid { display: flex; flex-direction: column; gap: 10px; }
-.cg-group-label { font-size: 13px; font-weight: 700; margin: 10px 0 6px; color: var(--text-muted); }
-.cg-card, .cg-mini-card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 14px;
   background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
-.cg-card-core {
-  border-left: 4px solid var(--accent);
-  background: var(--surface);
-}
-.cg-card-compact { padding: 10px 12px; }
-.cg-compact-text { margin: 6px 0 0; font-size: 13px; }
-.cg-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.cg-card-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cg-card-title-wrap h4 { margin: 0; font-size: 14px; }
-.cg-card-meta { display: flex; align-items: center; gap: 6px; }
-.cg-symbol-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.cg-field { margin-top: 10px; }
-.cg-field p, .cg-mini-card p { margin: 4px 0 0; }
-.cg-field-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
-.cg-ev-note { margin-top: 6px; font-size: 12px; color: var(--warn); }
-.cg-trace {
-  margin-top: 10px;
-  padding: 10px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-}
-.cg-trace-steps { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.cg-trace-step { display: flex; align-items: flex-start; gap: 8px; }
-.cg-trace-num {
-  width: 20px; height: 20px; border-radius: 50%;
-  background: var(--accent); color: #ffffff;
-  font-size: 11px; font-weight: 700;
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.cg-trace-body { font-size: 12px; }
-.cg-trace-label { font-weight: 600; }
-.cg-trace-note { color: var(--text-muted); margin-top: 2px; }
-.cg-boilerplate, .cg-reveal {
-  margin-top: 10px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: var(--surface-subtle);
-}
-.cg-boilerplate > summary, .cg-reveal > summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 13px;
-}
-.cg-boilerplate > .cg-list-grid { margin-top: 10px; }
-.cg-contrast {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 8px;
-  align-items: center;
-  margin-top: 8px;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-}
-.cg-contrast-val { font-size: 13px; margin-top: 2px; }
-.cg-contrast-arrow { font-weight: 700; color: var(--text-muted); }
-.cg-vocab-item {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: var(--bg);
-}
-.cg-vocab-phrase {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  font-family: var(--mono);
-  font-size: 12px;
-}
-.cg-thought-card {
-  margin-top: 12px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  padding: 12px 14px;
-  background: var(--accent-soft);
-}
-.cg-thought-q { font-weight: 600; margin: 4px 0 0; }
-.cg-badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-}
-.cg-archetype { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.cg-tier-core { background: var(--accent); color: #ffffff; }
-.cg-tier-supporting { background: var(--surface-subtle); color: var(--text); border-color: var(--border-strong); }
-.cg-tier-boilerplate { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
-.cg-ev-fact { background: var(--ok-soft); color: var(--ok); }
-.cg-ev-idiom { background: var(--accent-soft); color: var(--accent); }
-.cg-ev-inference { background: var(--warn-soft); color: var(--warn); }
-.cg-wk-invariant { background: var(--accent-soft); color: var(--accent); }
-.cg-wk-failure-mode { background: var(--danger-soft); color: var(--danger); }
-.cg-wk-ai-watchout { background: var(--warn-soft); color: var(--warn); }
-.cg-boundary-explicit-import { background: var(--surface-subtle); color: var(--text); border-color: var(--border-strong); }
-.cg-boundary-implicit-framework { background: var(--warn-soft); color: var(--warn); }
-.cg-axis { background: var(--accent-soft); color: var(--accent); }
-.cg-jump {
-  font-family: var(--mono);
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cg-jump:hover { background: var(--accent); color: #ffffff; }
-.cg-copy {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.cg-muted { color: var(--text-muted); }
-.cg-impact { font-size: 13px; color: var(--danger); }
+.cg-source-toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cg-code-status { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
 .cg-code-table {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .cg-line td { padding: 0 10px 0 0; vertical-align: top; }
 .cg-line-num {
-  width: 48px;
+  width: 52px;
   text-align: right;
-  padding: 0 10px 0 8px !important;
+  padding: 0 12px 0 8px !important;
   color: var(--text-muted);
   user-select: none;
   border-right: 1px solid var(--border);
@@ -21106,14 +21323,34 @@ code {
 .cg-line.is-core-line .cg-line-num { border-left: 3px solid var(--accent); }
 .cg-line.is-outside-focus { opacity: 0.45; }
 .cg-line.is-highlighted { background: var(--highlight); }
-.cg-line-code { white-space: pre-wrap; word-break: break-word; padding-left: 12px !important; }
+.cg-line-code { white-space: pre-wrap; word-break: break-word; padding-left: 14px !important; }
 `;
 var CODE_GUIDE_SCRIPT = `
 (() => {
-  const codePane = document.getElementById("cg-code-pane");
+  const guidePanel = document.querySelector('[data-panel="guide"]');
+  const sourcePanel = document.querySelector('[data-panel="source"]');
+  const tabBtns = document.querySelectorAll("[data-tab]");
   const statusEl = document.getElementById("cg-active-range");
   const clearBtn = document.getElementById("cg-clear-highlight");
+  const backBtn = document.getElementById("cg-back-to-guide");
   const themeBtn = document.getElementById("cg-theme-toggle");
+  let savedGuideScrollY = 0;
+
+  function switchTab(nextTab) {
+    if (!guidePanel || !sourcePanel) return;
+    const isSource = nextTab === "source";
+    if (isSource && !guidePanel.hasAttribute("hidden")) {
+      savedGuideScrollY = window.scrollY;
+    }
+    guidePanel.toggleAttribute("hidden", isSource);
+    sourcePanel.toggleAttribute("hidden", !isSource);
+    tabBtns.forEach((btn) => {
+      btn.setAttribute("aria-selected", btn.getAttribute("data-tab") === nextTab ? "true" : "false");
+    });
+    if (!isSource) {
+      window.scrollTo({ top: savedGuideScrollY, behavior: "instant" });
+    }
+  }
 
   function clearHighlights() {
     document.querySelectorAll(".cg-line.is-highlighted").forEach((row) => {
@@ -21124,7 +21361,8 @@ var CODE_GUIDE_SCRIPT = `
     }
   }
 
-  function highlightRange(start, end) {
+  function jumpToLines(start, end) {
+    switchTab("source");
     clearHighlights();
     let firstRow = null;
     for (let line = start; line <= end; line++) {
@@ -21139,8 +21377,8 @@ var CODE_GUIDE_SCRIPT = `
     }
     if (firstRow) {
       firstRow.scrollIntoView({ behavior: "smooth", block: "center" });
-    } else if (codePane) {
-      codePane.scrollTop = 0;
+    } else {
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
   }
 
@@ -21148,12 +21386,23 @@ var CODE_GUIDE_SCRIPT = `
     const target = event.target;
     if (!(target instanceof Element)) return;
 
+    const tabBtn = target.closest("[data-tab]");
+    if (tabBtn) {
+      const tabName = tabBtn.getAttribute("data-tab");
+      if (tabName === "guide" || tabName === "source") {
+        switchTab(tabName);
+      }
+      return;
+    }
+
     const jumpBtn = target.closest("[data-jump-start][data-jump-end]");
     if (jumpBtn) {
+      event.preventDefault();
+      event.stopPropagation();
       const start = Number.parseInt(jumpBtn.getAttribute("data-jump-start") || "", 10);
       const end = Number.parseInt(jumpBtn.getAttribute("data-jump-end") || "", 10);
       if (Number.isInteger(start) && Number.isInteger(end)) {
-        highlightRange(start, end);
+        jumpToLines(start, end);
       }
       return;
     }
@@ -21186,7 +21435,9 @@ var CODE_GUIDE_SCRIPT = `
   if (clearBtn) {
     clearBtn.addEventListener("click", clearHighlights);
   }
-
+  if (backBtn) {
+    backBtn.addEventListener("click", () => switchTab("guide"));
+  }
   if (themeBtn) {
     themeBtn.addEventListener("click", () => {
       const meta = document.querySelector('meta[name="color-scheme"]');
@@ -21202,6 +21453,31 @@ var CODE_GUIDE_SCRIPT = `
       }
     });
   }
+
+  const tocLinks = Array.from(document.querySelectorAll(".cg-toc-link"));
+  const sections = tocLinks
+    .map((link) => {
+      const href = link.getAttribute("href") || "";
+      return href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+    })
+    .filter((el) => el !== null);
+
+  if ("IntersectionObserver" in window && sections.length > 0) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const id = entry.target.getAttribute("id");
+            tocLinks.forEach((link) => {
+              link.classList.toggle("is-active", link.getAttribute("href") === "#" + id);
+            });
+          }
+        }
+      },
+      { rootMargin: "-18% 0px -70% 0px", threshold: 0 },
+    );
+    sections.forEach((sec) => observer.observe(sec));
+  }
 })();
 `;
 function renderCodeGuideHtml(packet, guide) {
@@ -21215,12 +21491,23 @@ function renderCodeGuideHtml(packet, guide) {
   );
   const coreLines = buildCoreLineSet(guide.sections);
   const section2Title = guide.archetype === "declarative" ? labels.sec2Declarative : labels.sec2Algorithm;
-  const focusPill = packet.focus !== void 0 ? `<span class="cg-pill">${escapeHtml(labels.focusPrefix)}: ${escapeHtml(packet.focus.query)} (L${packet.focus.startLine}\u2013L${packet.focus.endLine})</span>` : "";
-  const commitPill = packet.gitCommit !== void 0 ? `<span class="cg-pill">git:${escapeHtml(packet.gitCommit)}</span>` : "";
+  const tocSec2Label = guide.archetype === "declarative" ? labels.tocDeclarative : labels.tocAlgorithm;
+  const metaParts = [
+    packet.language,
+    `${packet.totalLines} ${labels.linesUnit}`,
+    ...packet.focus !== void 0 ? [
+      `${labels.focusPrefix}: ${packet.focus.query} (L${packet.focus.startLine}\u2013L${packet.focus.endLine})`
+    ] : [],
+    ...packet.gitCommit !== void 0 ? [`git:${packet.gitCommit}`] : [],
+    `sha:${packet.fileSha256.slice(0, 12)}`,
+    packet.extractedAt
+  ];
   const callersHtml = guide.overview.callers.length > 0 ? `<ul>${guide.overview.callers.map(
-    (c) => `<li><code>${escapeHtml(c.location)}</code> \u2014 ${escapeHtml(c.role)} ${renderEvidenceBadge(c.evidence, labels)}</li>`
-  ).join("")}</ul>` : `<p class="cg-muted">${escapeHtml(labels.noCallers)}</p>`;
-  const sideEffectsHtml = guide.overview.sideEffects.length > 0 ? `<ul>${guide.overview.sideEffects.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : `<p class="cg-muted">${escapeHtml(labels.noneLabel)}</p>`;
+    (c) => `<li><code>${escapeHtml(c.location)}</code> \u2014 ${escapeHtml(c.role)} ${renderEvidenceTag(c.evidence, labels)}</li>`
+  ).join("")}</ul>` : `<span class="cg-muted">${escapeHtml(labels.noCallers)}</span>`;
+  const sideEffectsHtml = guide.overview.sideEffects.length > 0 ? `<ul>${guide.overview.sideEffects.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : `<span class="cg-muted">${escapeHtml(labels.noneLabel)}</span>`;
+  const inputsHtml = guide.overview.inputs.length > 0 ? `<ul>${guide.overview.inputs.map((i) => `<li><code>${escapeHtml(i.name)}</code>${i.typeHint !== void 0 ? ` (<code>${escapeHtml(i.typeHint)}</code>)` : ""}: ${escapeHtml(i.description)}</li>`).join("")}</ul>` : `<span class="cg-muted">${escapeHtml(labels.noneLabel)}</span>`;
+  const outputsHtml = guide.overview.outputs.length > 0 ? `<ul>${guide.overview.outputs.map((o) => `<li><code>${escapeHtml(o.name)}</code>${o.typeHint !== void 0 ? ` (<code>${escapeHtml(o.typeHint)}</code>)` : ""}: ${escapeHtml(o.description)}</li>`).join("")}</ul>` : `<span class="cg-muted">${escapeHtml(labels.noneLabel)}</span>`;
   const codeRows = packet.lines.map((line, index) => {
     const lineNum = index + 1;
     const classes = ["cg-line"];
@@ -21235,6 +21522,43 @@ function renderCodeGuideHtml(packet, guide) {
   <td class="cg-line-code">${line.length > 0 ? escapeHtml(line) : " "}</td>
 </tr>`;
   }).join("\n");
+  const tocItems = [
+    {
+      href: "#sec-overview",
+      label: labels.tocOverview,
+      count: `${guide.overview.flowSteps.length}`
+    },
+    {
+      href: "#sec-algorithm",
+      label: tocSec2Label,
+      count: `${guide.algorithm.length}`
+    },
+    {
+      href: "#sec-mechanics",
+      label: labels.tocMechanics,
+      count: `${guide.sections.length}`
+    },
+    {
+      href: "#sec-boundaries",
+      label: labels.tocBoundaries,
+      count: `${guide.boundaries.length}`
+    },
+    {
+      href: "#sec-idioms",
+      label: labels.tocIdioms,
+      count: `${guide.idioms.length}`
+    },
+    {
+      href: "#sec-watchouts",
+      label: labels.tocWatchouts,
+      count: `${guide.watchouts.length}`
+    },
+    {
+      href: "#sec-applied",
+      label: labels.tocApplied,
+      count: `${guide.vocabulary.length}`
+    }
+  ];
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(guide.lang)}">
 <head>
@@ -21246,159 +21570,174 @@ function renderCodeGuideHtml(packet, guide) {
 </head>
 <body>
   <header class="cg-topbar">
-    <div class="cg-title-group">
+    <div class="cg-topbar-left">
       <span class="cg-brand">code-guide</span>
-      <span class="cg-muted">${escapeHtml(labels.pageSubtitle)}</span>
       <span class="cg-filepath">${escapeHtml(packet.displayPath)}</span>
-      <span class="cg-badge cg-archetype">${escapeHtml(labels.archetypes[guide.archetype])}</span>
+      <span class="cg-quiet-tag cg-tag-accent">${escapeHtml(labels.archetypes[guide.archetype])}</span>
     </div>
-    <div class="cg-meta-pills">
-      <span class="cg-pill">${escapeHtml(packet.language)}</span>
-      <span class="cg-pill">${packet.totalLines} ${escapeHtml(labels.linesUnit)}</span>
-      ${focusPill}
-      ${commitPill}
-      <span class="cg-pill">sha:${escapeHtml(packet.fileSha256.slice(0, 12))}</span>
-      <span class="cg-pill">${escapeHtml(packet.extractedAt)}</span>
-      <button type="button" id="cg-theme-toggle" class="cg-btn">${escapeHtml(labels.themeToggle)}</button>
+    <div class="cg-tab-group" role="tablist">
+      <button type="button" class="cg-tab-btn" role="tab" aria-selected="true" data-tab="guide">${escapeHtml(labels.guideTab)}</button>
+      <button type="button" class="cg-tab-btn" role="tab" aria-selected="false" data-tab="source">${escapeHtml(labels.sourceTab)} <span class="cg-tab-count">${packet.totalLines}</span></button>
+    </div>
+    <div class="cg-topbar-right">
+      <button type="button" id="cg-theme-toggle" class="cg-btn cg-btn-subtle">${escapeHtml(labels.themeToggle)}</button>
     </div>
   </header>
 
-  <main class="cg-workspace">
-    <section class="cg-guide-pane">
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec1Title)}</h2>
-        <p class="cg-one-liner">${escapeHtml(guide.overview.oneLineSummary)}</p>
-        <div class="cg-context-box">
-          <strong>${escapeHtml(labels.businessContext)}:</strong> ${escapeHtml(guide.overview.businessContext)}
-        </div>
-        <div class="cg-contract-grid">
-          <div class="cg-contract-box">
-            <div class="cg-subhead">${escapeHtml(labels.inputs)}</div>
-            ${guide.overview.inputs.length > 0 ? `<ul>${guide.overview.inputs.map((i) => `<li><code>${escapeHtml(i.name)}</code>${i.typeHint !== void 0 ? ` (<code>${escapeHtml(i.typeHint)}</code>)` : ""}: ${escapeHtml(i.description)}</li>`).join("")}</ul>` : `<p class="cg-muted">${escapeHtml(labels.noneLabel)}</p>`}
-          </div>
-          <div class="cg-contract-box">
-            <div class="cg-subhead">${escapeHtml(labels.outputs)}</div>
-            ${guide.overview.outputs.length > 0 ? `<ul>${guide.overview.outputs.map((o) => `<li><code>${escapeHtml(o.name)}</code>${o.typeHint !== void 0 ? ` (<code>${escapeHtml(o.typeHint)}</code>)` : ""}: ${escapeHtml(o.description)}</li>`).join("")}</ul>` : `<p class="cg-muted">${escapeHtml(labels.noneLabel)}</p>`}
-          </div>
-          <div class="cg-contract-box">
-            <div class="cg-subhead">${escapeHtml(labels.sideEffects)}</div>
-            ${sideEffectsHtml}
-          </div>
-        </div>
-        <div class="cg-subsection">
-          <div class="cg-subhead">${escapeHtml(labels.callers)}</div>
-          ${callersHtml}
-        </div>
-        ${renderFlowDiagram(guide.overview.flowSteps, labels)}
-      </section>
+  <main data-panel="guide">
+    <div class="cg-editorial-shell">
+      <nav class="cg-toc-rail" aria-label="${escapeHtml(labels.tocHeading)}">
+        <div class="cg-toc-heading">${escapeHtml(labels.tocHeading)}</div>
+        ${tocItems.map(
+    (item, idx) => `<a class="cg-toc-link${idx === 0 ? " is-active" : ""}" href="${item.href}"><span>${escapeHtml(item.label)}</span><span class="cg-toc-count">${escapeHtml(item.count)}</span></a>`
+  ).join("")}
+      </nav>
 
-      <section class="cg-section">
-        <h2>${escapeHtml(section2Title)}</h2>
-        <ol class="cg-algo-list">
-          ${guide.algorithm.map(
+      <article class="cg-editorial-doc">
+        <section class="cg-doc-section" id="sec-overview">
+          <h1 class="cg-doc-title">${escapeHtml(packet.displayPath)}</h1>
+          <p class="cg-doc-lead">${escapeHtml(guide.overview.oneLineSummary)}</p>
+          <div class="cg-meta-line">${escapeHtml(metaParts.join(" \xB7 "))}</div>
+
+          <blockquote class="cg-context-quote">
+            <div class="cg-context-label">${escapeHtml(labels.businessContext)}</div>
+            <p>${escapeHtml(guide.overview.businessContext)}</p>
+          </blockquote>
+
+          <div class="cg-kv-list">
+            <div class="cg-kv-row">
+              <div class="cg-kv-key">${escapeHtml(labels.inputs)}</div>
+              <div class="cg-kv-val">${inputsHtml}</div>
+            </div>
+            <div class="cg-kv-row">
+              <div class="cg-kv-key">${escapeHtml(labels.outputs)}</div>
+              <div class="cg-kv-val">${outputsHtml}</div>
+            </div>
+            <div class="cg-kv-row">
+              <div class="cg-kv-key">${escapeHtml(labels.sideEffects)}</div>
+              <div class="cg-kv-val">${sideEffectsHtml}</div>
+            </div>
+            <div class="cg-kv-row">
+              <div class="cg-kv-key">${escapeHtml(labels.callers)}</div>
+              <div class="cg-kv-val">${callersHtml}</div>
+            </div>
+          </div>
+
+          ${renderFlowTimeline(guide.overview.flowSteps, labels)}
+        </section>
+
+        <section class="cg-doc-section" id="sec-algorithm">
+          <h2 class="cg-h2">${escapeHtml(section2Title)}</h2>
+          <ol class="cg-algo-list">
+            ${guide.algorithm.map(
     (a) => `<li class="cg-algo-item">
-            <span>${escapeHtml(a.summary)}</span>
-            ${renderLineJumpButton(a.lineRange)}
-          </li>`
+              <span>${escapeHtml(a.summary)}</span>
+              ${renderLineLink(a.lineRange)}
+            </li>`
   ).join("")}
-        </ol>
-      </section>
+          </ol>
+        </section>
 
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec3Title)}</h2>
-        ${coreSections.length > 0 ? `<div class="cg-group-label">${escapeHtml(labels.coreGroupTitle)}</div>
-        <div class="cg-list-grid">
-          ${coreSections.map((s) => renderSectionCard(s, labels, false)).join("")}
-        </div>` : ""}
-        ${supportingSections.length > 0 ? `<div class="cg-group-label">${escapeHtml(labels.supportingGroupTitle)}</div>
-        <div class="cg-list-grid">
-          ${supportingSections.map((s) => renderSectionCard(s, labels, true)).join("")}
-        </div>` : ""}
-        ${boilerplateSections.length > 0 ? `<details class="cg-boilerplate">
-          <summary>${escapeHtml(labels.boilerplateSummary(boilerplateSections.length))}</summary>
-          <div class="cg-list-grid">
-            ${boilerplateSections.map((s) => renderSectionCard(s, labels, true)).join("")}
-          </div>
-        </details>` : ""}
-      </section>
-
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec4Title)}</h2>
-        ${renderBoundaries(guide.boundaries, labels)}
-      </section>
-
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec5Title)}</h2>
-        ${renderIdioms(guide.idioms, labels)}
-      </section>
-
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec6Title)}</h2>
-        ${renderWatchouts(guide.watchouts, labels)}
-      </section>
-
-      <section class="cg-section">
-        <h2>${escapeHtml(labels.sec7Title)}</h2>
-        <div class="cg-subhead">${escapeHtml(labels.vocabularyTitle)}</div>
-        <div class="cg-list-grid">
-          ${guide.vocabulary.map(
-    (v) => `<div class="cg-vocab-item">
-            <strong>${escapeHtml(v.term)}</strong>
-            <div class="cg-muted">${escapeHtml(v.universalMeaning)}</div>
-            <div class="cg-vocab-phrase">
-              <span><strong>${escapeHtml(labels.aiPromptPhrase)}:</strong> ${escapeHtml(v.aiPromptPhrase)}</span>
-              ${renderCopyButton(v.aiPromptPhrase, labels)}
+        <section class="cg-doc-section" id="sec-mechanics">
+          <h2 class="cg-h2">${escapeHtml(labels.sec3Title)}</h2>
+          ${coreSections.length > 0 ? `<div class="cg-core-list">
+            ${coreSections.map((s) => renderSectionItem(s, packet, labels, false)).join("")}
+          </div>` : ""}
+          ${supportingSections.length > 0 ? `<h3 class="cg-subhead">${escapeHtml(labels.supportingGroupTitle)}</h3>
+          <div class="cg-row-list">
+            ${supportingSections.map((s) => renderSectionItem(s, packet, labels, true)).join("")}
+          </div>` : ""}
+          ${boilerplateSections.length > 0 ? `<details class="cg-boilerplate">
+            <summary>${escapeHtml(labels.boilerplateSummary(boilerplateSections.length))}</summary>
+            <div class="cg-row-list">
+              ${boilerplateSections.map((s) => renderSectionItem(s, packet, labels, true)).join("")}
             </div>
-          </div>`
-  ).join("")}
-        </div>
+          </details>` : ""}
+        </section>
 
-        <div class="cg-thought-card">
-          <div class="cg-subhead">${escapeHtml(labels.thoughtTitle)}</div>
-          <p class="cg-thought-q">${escapeHtml(guide.thoughtExperiment.question)}</p>
-          <details class="cg-reveal">
-            <summary>${escapeHtml(labels.revealSummary)}</summary>
-            <div class="cg-field">
-              <div class="cg-field-label">${escapeHtml(labels.targetLinesLabel)}</div>
-              <div class="cg-symbol-row">
-                ${guide.thoughtExperiment.answer.targetLines.map(renderLineJumpButton).join("")}
-              </div>
-            </div>
-            <div class="cg-field">
-              <div class="cg-field-label">${escapeHtml(labels.approachLabel)}</div>
-              <p>${escapeHtml(guide.thoughtExperiment.answer.approach)}</p>
-            </div>
-            <div class="cg-field">
-              <div class="cg-field-label">${escapeHtml(labels.aiPromptExampleLabel)}</div>
+        <section class="cg-doc-section" id="sec-boundaries">
+          <h2 class="cg-h2">${escapeHtml(labels.sec4Title)}</h2>
+          ${renderBoundaries(guide.boundaries, labels)}
+        </section>
+
+        <section class="cg-doc-section" id="sec-idioms">
+          <h2 class="cg-h2">${escapeHtml(labels.sec5Title)}</h2>
+          ${renderIdioms(guide.idioms, labels)}
+        </section>
+
+        <section class="cg-doc-section" id="sec-watchouts">
+          <h2 class="cg-h2">${escapeHtml(labels.sec6Title)}</h2>
+          ${renderWatchouts(guide.watchouts, labels)}
+        </section>
+
+        <section class="cg-doc-section" id="sec-applied">
+          <h2 class="cg-h2">${escapeHtml(labels.sec7Title)}</h2>
+          <h3 class="cg-subhead">${escapeHtml(labels.vocabularyTitle)}</h3>
+          <div class="cg-row-list">
+            ${guide.vocabulary.map(
+    (v) => `<div class="cg-row-item">
+              <strong>${escapeHtml(v.term)}</strong>
+              <p class="cg-muted">${escapeHtml(v.universalMeaning)}</p>
               <div class="cg-vocab-phrase">
-                <span>${escapeHtml(guide.thoughtExperiment.answer.aiPromptExample)}</span>
-                ${renderCopyButton(guide.thoughtExperiment.answer.aiPromptExample, labels)}
+                <span><strong>${escapeHtml(labels.aiPromptPhrase)}:</strong> ${escapeHtml(v.aiPromptPhrase)}</span>
+                ${renderCopyButton(v.aiPromptPhrase, labels)}
               </div>
-            </div>
-            <div class="cg-field">
-              <div class="cg-field-label">${escapeHtml(labels.pitfallLabel)}</div>
-              <p class="cg-impact">${escapeHtml(guide.thoughtExperiment.answer.pitfall)}</p>
-            </div>
-          </details>
-        </div>
-      </section>
-    </section>
+            </div>`
+  ).join("")}
+          </div>
 
-    <aside class="cg-code-pane" id="cg-code-pane">
-      <div class="cg-code-header">
-        <div>
-          <strong>${escapeHtml(labels.codePaneTitle)}</strong>
+          <div class="cg-thought-block">
+            <div class="cg-prose-label">${escapeHtml(labels.thoughtTitle)}</div>
+            <p class="cg-thought-q">${escapeHtml(guide.thoughtExperiment.question)}</p>
+            <details class="cg-reveal">
+              <summary>${escapeHtml(labels.revealSummary)}</summary>
+              <div class="cg-reveal-body">
+                <div class="cg-prose-block">
+                  <div class="cg-prose-label">${escapeHtml(labels.targetLinesLabel)}</div>
+                  <div class="cg-symbol-row">
+                    ${guide.thoughtExperiment.answer.targetLines.map(renderLineLink).join(" ")}
+                  </div>
+                </div>
+                <div class="cg-prose-block">
+                  <div class="cg-prose-label">${escapeHtml(labels.approachLabel)}</div>
+                  <p>${escapeHtml(guide.thoughtExperiment.answer.approach)}</p>
+                </div>
+                <div class="cg-prose-block">
+                  <div class="cg-prose-label">${escapeHtml(labels.aiPromptExampleLabel)}</div>
+                  <div class="cg-vocab-phrase">
+                    <span>${escapeHtml(guide.thoughtExperiment.answer.aiPromptExample)}</span>
+                    ${renderCopyButton(guide.thoughtExperiment.answer.aiPromptExample, labels)}
+                  </div>
+                </div>
+                <div class="cg-prose-block">
+                  <div class="cg-prose-label">${escapeHtml(labels.pitfallLabel)}</div>
+                  <p class="cg-impact">${escapeHtml(guide.thoughtExperiment.answer.pitfall)}</p>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <section data-panel="source" hidden>
+    <div class="cg-source-shell">
+      <div class="cg-source-toolbar">
+        <div class="cg-source-toolbar-left">
+          <button type="button" id="cg-back-to-guide" class="cg-btn cg-btn-sm">${escapeHtml(labels.backToGuide)}</button>
+          <span class="cg-filepath">${escapeHtml(packet.displayPath)}</span>
           <span id="cg-active-range" class="cg-code-status" data-empty-label="${escapeHtml(labels.activeRangeNone)}">${escapeHtml(labels.activeRangeNone)}</span>
         </div>
-        <button type="button" id="cg-clear-highlight" class="cg-btn">${escapeHtml(labels.clearHighlight)}</button>
+        <button type="button" id="cg-clear-highlight" class="cg-btn cg-btn-sm">${escapeHtml(labels.clearHighlight)}</button>
       </div>
       <table class="cg-code-table">
         <tbody>
           ${codeRows}
         </tbody>
       </table>
-    </aside>
-  </main>
+    </div>
+  </section>
 
   <script>${CODE_GUIDE_SCRIPT}</script>
 </body>

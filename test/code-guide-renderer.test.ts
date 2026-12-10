@@ -169,7 +169,7 @@ function buildFixture(): { packet: CodeGuidePacket; guide: CodeGuideDocument } {
 }
 
 describe("code-guide html-renderer", () => {
-  it("renders 2-pane offline HTML for ja and en, escapes XSS, and avoids external URLs", () => {
+  it("renders editorial offline HTML for ja and en, escapes XSS, and avoids external URLs", () => {
     const { packet, guide } = buildFixture();
     const jaHtml = renderCodeGuideHtml(packet, guide);
 
@@ -177,6 +177,12 @@ describe("code-guide html-renderer", () => {
     assert.ok(jaHtml.includes("I/O・制御フロー"));
     assert.ok(jaHtml.includes("git:abcdef123456"));
     assert.ok(jaHtml.includes(`sha:${"a".repeat(12)}`));
+    assert.ok(jaHtml.includes('class="cg-editorial-shell"'));
+    assert.ok(jaHtml.includes('class="cg-toc-rail"'));
+    assert.ok(jaHtml.includes('data-tab="guide"'));
+    assert.ok(jaHtml.includes('data-tab="source"'));
+    assert.ok(jaHtml.includes('class="cg-inline-code"'));
+    assert.ok(jaHtml.includes('id="cg-back-to-guide"'));
     assert.ok(jaHtml.includes('class="cg-boilerplate"'));
     assert.ok(jaHtml.includes('class="cg-reveal"'));
     assert.ok(jaHtml.includes('data-line="3"'));
@@ -195,7 +201,7 @@ describe("code-guide html-renderer", () => {
 
     // English labels
     const enHtml = renderCodeGuideHtml(packet, { ...guide, lang: "en" });
-    assert.ok(enHtml.includes("1. Overview &amp; Contract"));
+    assert.ok(enHtml.includes("2. Plain-Language Algorithm"));
     assert.ok(enHtml.includes("Workflow &amp; I/O"));
     assert.ok(enHtml.includes("Thought Experiment"));
   });

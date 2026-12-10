@@ -1,8 +1,8 @@
 ---
 name: code-guide
 description: >-
-  Generate an interactive 2-pane HTML comprehension guide for a single source
-  file to reduce Comprehension, Cognitive, and Intent Debt. Explains plain-language
+  Generate an Editorial single-column HTML comprehension guide (with TOC rail
+  and synchronized Source Code tab) for a single source file to reduce Comprehension, Cognitive, and Intent Debt. Explains plain-language
   algorithm, core mechanics with sample traces and alternatives, external
   boundaries, universal concepts vs language idioms, failure modes/AI watchouts,
   prompting vocabulary, and a collapsible thought experiment—backed by line
@@ -11,7 +11,7 @@ description: >-
 
 # Single-File Code Comprehension Guide (`code-guide`)
 
-Produce a verified, offline 2-pane HTML guide (`<slug>-guide.html`) from a deterministic `CodeGuidePacket` and `Worksheet`. Keep the subject strictly scoped to the **single target file**, never invent unverified design intent, and never copy full source code or raw HTML/Mermaid into JSON fields.
+Produce a verified, offline Editorial HTML guide (`<slug>-guide.html`, with a left TOC rail and synchronized Source Code tab) from a deterministic `CodeGuidePacket` and `Worksheet`. Keep the subject strictly scoped to the **single target file**, never invent unverified design intent, and never copy full source code or raw HTML/Mermaid into JSON fields.
 
 ## Step 0: Preflight & Bundled CLI Resolution
 
@@ -78,7 +78,7 @@ Run `node <skill-dir>/scripts/code-guide.mjs schema` whenever you need the full 
    - `3..5` keywords, each with `universalMeaning` and a 1-line `aiPromptPhrase` usable to instruct an AI.
    - `1` `thoughtExperiment` simulating a concrete requirement change, with `answer` (`targetLines`, `approach`, `aiPromptExample`, `pitfall`) hidden behind a collapsible UI panel.
 
-## Step 4: Validate & Build the 2-Pane HTML
+## Step 4: Validate & Build the Editorial HTML
 
 1. Validate `/tmp/code-guide.json` against `/tmp/code-guide-packet.json`:
 
@@ -90,7 +90,7 @@ node <skill-dir>/scripts/code-guide.mjs validate \
 
    Fix any validation errors (up to 2 repair retries) before building.
 
-2. Build the self-contained 2-pane HTML (defaults to `/tmp/<slug>-guide.html` unless `--out` is passed):
+2. Build the self-contained Editorial HTML (defaults to `/tmp/<slug>-guide.html` unless `--out` is passed):
 
 ```sh
 node <skill-dir>/scripts/code-guide.mjs build \

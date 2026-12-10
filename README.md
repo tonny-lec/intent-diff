@@ -121,7 +121,7 @@ This repository also ships `code-guide`, a standalone skill and zero-dependency 
 2. **Ground & Author**:
    Reads immediate callers, imported types, sibling tests, and recent git log (read-only) to avoid fabricated intent, then populates the 7-section guide JSON (`overview` + flow steps, plain-language `algorithm`, 3-tier `sections` with `fact`/`idiom`/`inference` evidence tags, `boundaries`, universal ↔ language `idioms`, `watchouts`, `vocabulary` with AI prompt phrases, and a collapsible `thoughtExperiment`).
 3. **Validate & Build (`code-guide validate` / `code-guide build`)**:
-   Verifies schema rules, line bounds, symbol grounding, and tier budgets, then builds a self-contained offline 2-pane interactive HTML (`<slug>-guide.html`, defaulting to `/tmp/`).
+   Verifies schema rules, line bounds, symbol grounding, and tier budgets, then builds a self-contained offline Editorial single-column HTML guide with a sticky TOC rail and synchronized Source Code tab (`<slug>-guide.html`, defaulting to `/tmp/`).
 
 ### `code-guide` CLI Commands
 
