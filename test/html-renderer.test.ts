@@ -308,4 +308,195 @@ describe("renderHtmlReport", () => {
     assert.ok(multiRowHtml.includes("non-adjacent"));
     assert.ok(multiRowHtml.includes("cross-row"));
   });
+
+  it("renders GitHub-style Changed Files overview, status badges, diffstat bars, and file tree sidebar safely", () => {
+    const xssPayload = '</script><img src=x onerror="alert(1)">';
+    const rawDiff = [
+      "diff --git a/src/feature/new-mod.ts b/src/feature/new-mod.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/feature/new-mod.ts",
+      "@@ -0,0 +1,2 @@",
+      "+export const a = 1;",
+      "+export const b = 2;",
+      "diff --git a/src/core/split.ts b/src/core/split.ts",
+      "--- a/src/core/split.ts",
+      "+++ b/src/core/split.ts",
+      "@@ -1,2 +1,2 @@",
+      "-const x = 1;",
+      "+const x = 2;",
+      " const mid = true;",
+      "@@ -10,2 +10,2 @@",
+      "-const y = 1;",
+      "+const y = 2;",
+      " const end = true;",
+      "diff --git a/src/legacy/removed.ts b/src/legacy/removed.ts",
+      "deleted file mode 100644",
+      "--- a/src/legacy/removed.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-export const dead = true;",
+      "diff --git a/src/old-name.ts b/src/new-name.ts",
+      "similarity index 80%",
+      "rename from src/old-name.ts",
+      "rename to src/new-name.ts",
+      "--- a/src/old-name.ts",
+      "+++ b/src/new-name.ts",
+      "@@ -1 +1 @@",
+      "-export const n = 1;",
+      "+export const n = 2;",
+      "diff --git a/assets/logo.png b/assets/logo.png",
+      "new file mode 100644",
+      "Binary files /dev/null and b/assets/logo.png differ",
+      "diff --git a/package-lock.json b/package-lock.json",
+      "--- a/package-lock.json",
+      "+++ b/package-lock.json",
+      "@@ -1 +1 @@",
+      "-{}",
+      '+{"lockfileVersion":3}',
+    ].join("\n");
+
+    const packet = buildDiffPacket({
+      rawDiff,
+      repoName: "intent-diff",
+      baseRef: "main",
+      baseCommit: "111",
+      mergeBaseCommit: "111",
+      headRef: "feat/files-overview",
+      headCommit: "222",
+      includeWorkingTree: false,
+      generatedAt: "2026-12-10T00:00:00.000Z",
+    });
+
+    const brief: AuthorBriefDocument = {
+      schemaVersion: "2.0",
+      packetHash: packet.packetHash,
+      summary: {
+        headline: "All file status overview",
+        overview: "Covers added, modified, deleted, renamed, and binary.",
+      },
+      intents: [
+        {
+          id: "I1",
+          statement: "Reorganize modules",
+          authorSummary:
+            "Added new-mod, split core, removed dead file, renamed.",
+          evidence: [{ path: "src/feature/new-mod.ts", side: "new", line: 1 }],
+        },
+      ],
+      groups: [
+        {
+          id: "G1",
+          order: 1,
+          title: "Primary Changes",
+          summary: "First hunk and added/renamed files",
+          files: [
+            { path: "src/feature/new-mod.ts", note: `Note ${xssPayload}` },
+            { path: "src/core/split.ts", hunkIds: ["H1"] },
+            { path: "src/new-name.ts" },
+          ],
+        },
+        {
+          id: "G2",
+          order: 2,
+          title: "Cleanup & Second Hunk",
+          summary: "Second hunk and deletion",
+          files: [
+            { path: "src/core/split.ts", hunkIds: ["H2"] },
+            { path: "src/legacy/removed.ts" },
+          ],
+        },
+      ],
+      relations: [{ from: "G1", to: "G2", label: "cleans up" }],
+      decisions: [],
+      noDecisionsReason: "Straightforward module reorganization.",
+      verification: { verified: ["npm test"], unverified: [] },
+      annotations: [
+        {
+          id: "A1",
+          path: "src/feature/new-mod.ts",
+          side: "new",
+          line: 1,
+          kind: "why",
+          body: "New module entry.",
+        },
+        {
+          id: "A2",
+          path: "src/core/split.ts",
+          side: "new",
+          line: 1,
+          kind: "why",
+          body: "Updated x.",
+        },
+        {
+          id: "A3",
+          path: "src/legacy/removed.ts",
+          side: "old",
+          line: 1,
+          kind: "why",
+          body: "Removed dead code.",
+        },
+        {
+          id: "A4",
+          path: "src/new-name.ts",
+          side: "new",
+          line: 1,
+          kind: "why",
+          body: "Renamed and bumped.",
+        },
+      ],
+    };
+
+    const html = renderHtmlReport(packet, brief, computeBriefHash(brief));
+
+    // Overview status breakdown and TOC link
+    assert.ok(html.includes('href="#sec-files"'));
+    assert.ok(html.includes("2 added"));
+    assert.ok(html.includes("2 modified"));
+    assert.ok(html.includes("1 deleted"));
+    assert.ok(html.includes("1 renamed"));
+
+    // Brief Changed Files section, filter chips, view switcher, diffstat, and mechanical box
+    assert.ok(html.includes('id="sec-files"'));
+    assert.ok(html.includes('data-files-view="path"'));
+    assert.ok(html.includes('data-files-view="groups"'));
+    assert.ok(html.includes('data-status-filter="added"'));
+    assert.ok(html.includes('data-status-filter="modified"'));
+    assert.ok(html.includes('data-status-filter="deleted"'));
+    assert.ok(html.includes('data-status-filter="renamed"'));
+    assert.ok(html.includes("src/old-name.ts &rarr;"));
+    assert.ok(html.includes('class="diffstat-bar"'));
+    assert.ok(html.includes('data-brief-mechanical="true"'));
+    assert.ok(html.includes('data-jump-mechanical="assets/logo.png"'));
+    assert.ok(html.includes('data-jump-mechanical="package-lock.json"'));
+
+    // XSS payload in note is escaped
+    assert.equal(html.includes('<img src=x onerror="alert(1)">'), false);
+    assert.ok(html.includes("Note &lt;/script&gt;&lt;img src=x"));
+
+    // Code Diff sidebar, compressed folders, search, Tree/Groups, toggle button
+    assert.ok(html.includes('id="diff-file-sidebar"'));
+    assert.ok(html.includes('id="toggle-sidebar-btn"'));
+    assert.ok(html.includes('id="sidebar-file-search"'));
+    assert.ok(html.includes('data-sidebar-view="tree"'));
+    assert.ok(html.includes('data-sidebar-view="groups"'));
+    assert.ok(html.includes('class="tree-dir-name">src</span>'));
+    assert.ok(html.includes('class="status-badge status-added"'));
+    assert.ok(html.includes('class="status-badge status-deleted"'));
+    assert.ok(html.includes('class="status-badge status-renamed"'));
+    assert.ok(html.includes('<details class="mechanical-details">'));
+
+    // Script validity & no forbidden DOM APIs
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scripts.length, 2);
+    for (const match of scripts) {
+      assert.doesNotThrow(() => new vm.Script(match[1] ?? ""));
+    }
+    assert.equal(
+      /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(
+        CLIENT_SCRIPT,
+      ),
+      false,
+    );
+  });
 });

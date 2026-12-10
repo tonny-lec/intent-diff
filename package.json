@@ -1,6 +1,6 @@
 {
   "name": "intent-diff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local pre-push review tool that compares changes against the merge target and generates a serverless single-file HTML author brief + independent review report.",
   "type": "module",
   "engines": {

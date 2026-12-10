@@ -32,7 +32,7 @@ import {
 import { extractDiffPacketFromGit } from "../infra/git.js";
 import { renderHtmlReport } from "../render/html-renderer.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const HELP_TEXT = `intent-diff v${VERSION}
 

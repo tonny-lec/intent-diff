@@ -5,7 +5,7 @@ Local pre-push review toolkit that splits **Author Walkthrough** generation (`in
 ## Workflow
 
 1. **Implementation Session (`intent-diff`)**:
-   Extracts a deterministic `DiffPacket` + worksheet, documents stated intents, reading order, change-map relations, design decisions (`choice` / `reason` / `alternatives`), inline `why`/`tradeoff` annotations, and `verified` vs `unverified` facts—without self-grading—and builds a standalone single-file HTML brief (`report.html`).
+   Extracts a deterministic `DiffPacket` + worksheet, documents stated intents, reading order, change-map relations, design decisions (`choice` / `reason` / `alternatives`), inline `why`/`tradeoff` annotations, and `verified` vs `unverified` facts—without self-grading—and builds a standalone single-file HTML brief (`report.html`) featuring a GitHub-style **Changed Files** overview (status badges `A`/`M`/`D`/`R`, 5-block diffstat bars, status filters, Path/Groups toggle) and a collapsible **Code Diff** file tree sidebar.
 2. **Separate Review Session (`intent-diff-review`)**:
    Unpacks `packet`, `brief`, and a fresh review worksheet from `report.html` (stripping any prior review to prevent anchoring), evaluates a fixed 6-aspect rubric (`intent-alignment`, `correctness-edge-cases`, `blast-radius-compatibility`, `security-reliability`, `author-claim-consistency`, `verification-adequacy`), and atomically merges findings **in-place** back into `report.html`.
 3. **Human Triage & Feedback Loop**:
