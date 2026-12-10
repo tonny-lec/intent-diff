@@ -83,3 +83,27 @@ npm run check         # lint + typecheck + test + build
 ```
 
 See [skills/intent-diff/SKILL.md](skills/intent-diff/SKILL.md) and [skills/intent-diff-review/SKILL.md](skills/intent-diff-review/SKILL.md) for the complete agent workflows.
+
+---
+
+## Standalone Design Doc Skills (`design-doc` & `design-doc-review`)
+
+This repository also ships a standalone, uncoupled pair of skills for pre-implementation Design Docs built around two principles: surfacing real uncertainty before coding (**Alternatives Considered**, **Concerns & Help Wanted**, **Undecided 4-tuple**) and serving as a **Shared Ground** for both humans and coding agents.
+
+### Design Doc Workflow
+
+1. **Authoring (`design-doc`)**:
+   Inspects the repository first, runs a scope gate (`Skip` / `light` / `standard`), conducts an adaptive 2–5 question interview on non-obvious tradeoffs and constraints, selects a leak-safe output path with `design-doc detect-path`, writes a concise Markdown Design Doc (in the user's conversation language), and verifies structure, line budget, and repo grounding via `design-doc validate`.
+2. **Independent Review (`design-doc-review`)**:
+   Evaluates a Design Doc in a separate session against a fixed 6-aspect rubric (`problem-and-scope`, `alternatives-depth`, `concerns-honesty`, `undecided-hygiene`, `agent-shared-ground`, `codebase-grounding`), answers the author's Help Wanted questions, writes a sibling `<name>.review.md` bound by `doc_sha256`, and validates the review via `design-doc validate-review`.
+
+### Design Doc CLI Commands
+
+```sh
+design-doc detect-path --slug <slug> [--cwd <dir>] [--date <YYYY-MM-DD>] [--json]
+design-doc validate --doc <path> [--cwd <dir>] [--json]
+design-doc hash --doc <path>
+design-doc validate-review --doc <path> --review <path> [--json]
+```
+
+See [skills/design-doc/SKILL.md](skills/design-doc/SKILL.md) and [skills/design-doc-review/SKILL.md](skills/design-doc-review/SKILL.md) for details.

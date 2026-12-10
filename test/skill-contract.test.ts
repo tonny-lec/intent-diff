@@ -43,7 +43,7 @@ const PluginManifestSchema = z
     version: z.string().min(1),
     description: z.string().min(1),
     repository: z.string().url(),
-    suggestedPrompts: z.array(z.string().min(1)).length(3),
+    suggestedPrompts: z.array(z.string().min(1)).min(3).max(6),
   })
   .strict();
 
