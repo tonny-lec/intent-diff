@@ -1,0 +1,36 @@
+{
+  "name": "intent-diff",
+  "version": "0.1.0",
+  "description": "Local pre-push review tool that compares changes against the merge target and generates a serverless single-file HTML brief with AI review comments.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "intent-diff": "./dist/cli/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "tsc -p tsconfig.test.json && node --test '.tmp-test/test/**/*.test.js'",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "git",
+    "diff",
+    "code-review",
+    "ai-agent",
+    "cli"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
