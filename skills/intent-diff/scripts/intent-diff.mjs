@@ -19837,6 +19837,9 @@ function computeBriefHash(brief) {
   return createHash("sha256").update(canonical).digest("hex");
 }
 
+// src/domain/bundle-schema.ts
+import { gunzipSync, gzipSync } from "node:zlib";
+
 // src/domain/packet-schema.ts
 var DiffLineSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({
@@ -19982,6 +19985,8 @@ function getReviewJsonSchema() {
 }
 
 // src/domain/bundle-schema.ts
+var BUNDLE_GZIP_THRESHOLD_BYTES = 256 * 1024;
+var MAX_DECOMPRESSED_BUNDLE_BYTES = 256 * 1024 * 1024;
 var HtmlBundleSchema = external_exports.object({
   schemaVersion: external_exports.literal("2.0"),
   packet: DiffPacketSchema,
@@ -19995,13 +20000,57 @@ var BundleExtractionError = class extends Error {
     this.name = "BundleExtractionError";
   }
 };
-var BUNDLE_SCRIPT_REGEX = /<script\b[^>]*\bid=["']intent-diff-bundle["'][^>]*>([\s\S]*?)<\/script>/i;
+var BUNDLE_SCRIPT_REGEX = /<script\b([^>]*\bid=["']intent-diff-bundle["'][^>]*)>([\s\S]*?)<\/script>/i;
+var DATA_ENCODING_REGEX = /\bdata-encoding\s*=\s*["']([^"']+)["']/i;
+var BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+function escapeJsonStringForScriptTag(rawJson) {
+  return rawJson.replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+function encodeBundleScriptTag(bundle, gzipThresholdBytes = BUNDLE_GZIP_THRESHOLD_BYTES) {
+  const rawJson = JSON.stringify(bundle);
+  if (Buffer.byteLength(rawJson, "utf8") <= gzipThresholdBytes) {
+    return `<script id="intent-diff-bundle" type="application/json">${escapeJsonStringForScriptTag(rawJson)}</script>`;
+  }
+  const compressed = gzipSync(Buffer.from(rawJson, "utf8"), { level: 6 });
+  const base643 = compressed.toString("base64");
+  return `<script id="intent-diff-bundle" type="application/octet-stream" data-encoding="gzip-base64">${base643}</script>`;
+}
 function extractBundleFromHtml(html) {
   const match = BUNDLE_SCRIPT_REGEX.exec(html);
-  const rawJson = match?.[1];
-  if (rawJson === void 0) {
+  const attrs = match?.[1];
+  const body = match?.[2];
+  if (attrs === void 0 || body === void 0) {
     throw new BundleExtractionError(
       'HTML does not contain an embedded <script id="intent-diff-bundle"> payload.'
+    );
+  }
+  const encodingMatch = DATA_ENCODING_REGEX.exec(attrs);
+  const encoding = encodingMatch?.[1]?.toLowerCase();
+  let rawJson;
+  if (encoding === void 0) {
+    rawJson = body;
+  } else if (encoding === "gzip-base64") {
+    const cleaned = body.replaceAll(/\s+/g, "");
+    if (cleaned.length === 0 || cleaned.length % 4 !== 0 || !BASE64_REGEX.test(cleaned)) {
+      throw new BundleExtractionError(
+        "Invalid base64 payload inside gzip-base64 intent-diff-bundle script tag."
+      );
+    }
+    try {
+      const compressed = Buffer.from(cleaned, "base64");
+      const decompressed = gunzipSync(compressed, {
+        maxOutputLength: MAX_DECOMPRESSED_BUNDLE_BYTES
+      });
+      rawJson = decompressed.toString("utf8");
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new BundleExtractionError(
+        `Failed to decompress gzip-base64 intent-diff-bundle payload: ${detail}`
+      );
+    }
+  } else {
+    throw new BundleExtractionError(
+      `Unsupported intent-diff-bundle encoding "${encoding}".`
     );
   }
   let parsedJson;
@@ -21289,9 +21338,6 @@ function extractDiffPacketFromGit(options) {
 function escapeHtml(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-function serializeJsonForScript(data) {
-  return JSON.stringify(data).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
-}
 
 // src/render/change-map.ts
 var NODE_WIDTH = 212;
@@ -21440,16 +21486,65 @@ function renderChangeMapSvg(groups, relations, fileByPath, groupRiskById) {
 
 // src/render/client-script.ts
 var CLIENT_SCRIPT = `
-(() => {
+(async () => {
   const bundleEl = document.getElementById("intent-diff-bundle");
   if (!bundleEl || !bundleEl.textContent) return;
 
-  const bundle = JSON.parse(bundleEl.textContent);
+  function showBundleError(message) {
+    const banner = document.createElement("div");
+    banner.className = "bundle-error-banner";
+    banner.setAttribute("role", "alert");
+    banner.textContent = message;
+    document.body.prepend(banner);
+  }
+
+  async function loadBundle(el) {
+    const encoding = (el.getAttribute("data-encoding") || "").toLowerCase();
+    const raw = (el.textContent || "").trim();
+    if (!encoding) {
+      return JSON.parse(raw);
+    }
+    if (encoding === "gzip-base64") {
+      if (typeof DecompressionStream !== "function") {
+        throw new Error("Browser does not support DecompressionStream('gzip').");
+      }
+      const cleaned = raw.replace(/\\s+/g, "");
+      const bin = atob(cleaned);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const jsonText = await new Response(stream).text();
+      return JSON.parse(jsonText);
+    }
+    throw new Error("Unsupported bundle encoding: " + encoding);
+  }
+
+  let bundle;
+  try {
+    bundle = await loadBundle(bundleEl);
+  } catch (err) {
+    showBundleError(
+      "Failed to load embedded report data: " +
+        (err && err.message ? err.message : String(err))
+    );
+    return;
+  }
+
   const packet = bundle.packet;
   const brief = bundle.brief;
   const review = bundle.review || null;
   const STORAGE_KEY = "intent-diff:v2:" + packet.packetHash;
   const THEME_KEY = "intent-diff:color-scheme";
+
+  const FILE_INITIAL_LINE_BUDGET = 500;
+  const FILE_LOAD_STEP = 500;
+  const CONTEXT_RADIUS = 15;
+  const JUMP_BEFORE = 25;
+  const JUMP_AFTER = 75;
+  const BRIEF_FILES_PAGE_SIZE = 100;
+  const MAX_SEARCH_RESULTS = 200;
 
   let memoryState = null;
 
@@ -21508,6 +21603,147 @@ var CLIENT_SCRIPT = `
 
   let state = loadState();
   let activeFilter = "all";
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function anchorKey(path, side, line) {
+    return path + "\\0" + side + "\\0" + String(line);
+  }
+
+  function addToIndexMap(map, key, item) {
+    const list = map.get(key);
+    if (list) list.push(item);
+    else map.set(key, [item]);
+  }
+
+  function compareStrings(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function splitPathParts(filePath) {
+    const idx = filePath.lastIndexOf("/");
+    if (idx === -1) return { dir: "", base: filePath };
+    return { dir: filePath.slice(0, idx + 1), base: filePath.slice(idx + 1) };
+  }
+
+  function isNonMechanical(file) {
+    return file.category !== "mechanical" && !file.isBinary;
+  }
+
+  const fileByPath = new Map();
+  for (const file of packet.files) {
+    fileByPath.set(file.path, file);
+  }
+
+  const nonMechanicalFiles = packet.files
+    .filter(isNonMechanical)
+    .sort((a, b) => compareStrings(a.path, b.path));
+  const mechanicalFiles = packet.files
+    .filter((f) => !isNonMechanical(f))
+    .sort((a, b) => compareStrings(a.path, b.path));
+
+  const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
+  const groupsByPath = new Map();
+  const notesByPath = new Map();
+  for (const group of sortedGroups) {
+    const seenInGroup = new Set();
+    for (const ref of group.files) {
+      if (!seenInGroup.has(ref.path)) {
+        seenInGroup.add(ref.path);
+        addToIndexMap(groupsByPath, ref.path, group);
+      }
+      const trimmedNote = typeof ref.note === "string" ? ref.note.trim() : "";
+      if (trimmedNote.length > 0) {
+        const list = notesByPath.get(ref.path);
+        if (!list) notesByPath.set(ref.path, [trimmedNote]);
+        else if (!list.includes(trimmedNote)) list.push(trimmedNote);
+      }
+    }
+  }
+
+  const annotationMap = new Map();
+  for (const a of brief.annotations || []) {
+    addToIndexMap(annotationMap, anchorKey(a.path, a.side, a.line), a);
+  }
+
+  const commentMap = new Map();
+  const findingPaths = new Set();
+  if (review) {
+    for (const c of review.comments || []) {
+      addToIndexMap(commentMap, anchorKey(c.path, c.side, c.line), c);
+      findingPaths.add(c.path);
+    }
+    for (const r of review.risks || []) {
+      for (const anchor of r.evidence || []) {
+        findingPaths.add(anchor.path);
+      }
+    }
+  }
+
+  function lookupLineSnippet(path, side, lineNum) {
+    const file = fileByPath.get(path);
+    if (!file) return "";
+    for (const hunk of file.hunks) {
+      for (const line of hunk.lines) {
+        if (side === "old" ? line.oldLine === lineNum : line.newLine === lineNum) {
+          return line.content;
+        }
+      }
+    }
+    return "";
+  }
+
+  // Shared UI element builders for dynamic Brief / Sidebar / Diff rendering
+  const STATUS_LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" };
+
+  function createStatusBadgeEl(status) {
+    const badge = el("span", "status-badge status-" + status, STATUS_LETTER[status] || "?");
+    badge.setAttribute("title", status);
+    badge.setAttribute("aria-label", status);
+    return badge;
+  }
+
+  function computeDiffstatBlocks(additions, deletions) {
+    const totalBlocks = 5;
+    const safeAdd = Math.max(0, additions);
+    const safeDel = Math.max(0, deletions);
+    const total = safeAdd + safeDel;
+    if (total === 0) return { addBlocks: 0, delBlocks: 0, neutralBlocks: totalBlocks };
+    if (total <= totalBlocks) {
+      return { addBlocks: safeAdd, delBlocks: safeDel, neutralBlocks: totalBlocks - total };
+    }
+    if (safeAdd > 0 && safeDel > 0) {
+      const addBlocks = Math.max(1, Math.min(totalBlocks - 1, Math.round((safeAdd / total) * totalBlocks)));
+      return { addBlocks, delBlocks: totalBlocks - addBlocks, neutralBlocks: 0 };
+    }
+    if (safeAdd > 0) return { addBlocks: totalBlocks, delBlocks: 0, neutralBlocks: 0 };
+    return { addBlocks: 0, delBlocks: totalBlocks, neutralBlocks: 0 };
+  }
+
+  function createFileStatsEl(file) {
+    const wrap = el("span", "file-stat-wrap");
+    if (file.isBinary && file.additions === 0 && file.deletions === 0) {
+      wrap.appendChild(el("span", "muted", "binary"));
+    } else {
+      wrap.appendChild(el("span", "stat-add", "+" + String(file.additions)));
+      wrap.appendChild(el("span", "stat-del", "-" + String(file.deletions)));
+    }
+    const bar = el("span", "diffstat-bar");
+    bar.setAttribute("aria-hidden", "true");
+    const counts = file.isBinary && file.additions === 0 && file.deletions === 0
+      ? { addBlocks: 0, delBlocks: 0, neutralBlocks: 5 }
+      : computeDiffstatBlocks(file.additions, file.deletions);
+    for (let i = 0; i < counts.addBlocks; i += 1) bar.appendChild(el("span", "diffstat-block diffstat-add"));
+    for (let i = 0; i < counts.delBlocks; i += 1) bar.appendChild(el("span", "diffstat-block diffstat-del"));
+    for (let i = 0; i < counts.neutralBlocks; i += 1) bar.appendChild(el("span", "diffstat-block diffstat-neutral"));
+    wrap.appendChild(bar);
+    return wrap;
+  }
 
   // TOC active highlight
   const tocLinks = Array.from(document.querySelectorAll(".toc-link"));
@@ -21569,6 +21805,7 @@ var CLIENT_SCRIPT = `
   const tabBtnDiff = document.getElementById("tab-btn-diff");
   const panelBrief = document.getElementById("panel-brief");
   const panelDiff = document.getElementById("panel-diff");
+  const isLargeDiff = Boolean(panelDiff && panelDiff.getAttribute("data-large-diff") === "true");
 
   function setActiveTab(tab) {
     state.activeTab = tab === "diff" ? "diff" : "brief";
@@ -21578,6 +21815,9 @@ var CLIENT_SCRIPT = `
     if (tabBtnDiff) tabBtnDiff.setAttribute("aria-selected", isDiff ? "true" : "false");
     if (panelBrief) panelBrief.classList.toggle("hidden-by-tab", isDiff);
     if (panelDiff) panelDiff.classList.toggle("hidden-by-tab", !isDiff);
+    if (isDiff) {
+      mountVisibleOpenFiles();
+    }
   }
 
   if (tabBtnBrief) tabBtnBrief.addEventListener("click", () => setActiveTab("brief"));
@@ -21600,10 +21840,8 @@ var CLIENT_SCRIPT = `
   const hideReviewedCb = document.getElementById("hide-reviewed-checkbox");
   const groupSections = Array.from(document.querySelectorAll("section.topic-group"));
 
-  function applyFilters() {
-    const hideReviewed = Boolean(hideReviewedCb && hideReviewedCb.checked);
-
-    for (const comment of document.querySelectorAll(".ai-comment[data-author-role]")) {
+  function applyCommentFilterToContainer(container) {
+    for (const comment of container.querySelectorAll(".ai-comment[data-author-role]")) {
       const role = comment.getAttribute("data-author-role");
       let hideComment = false;
       if (activeFilter === "author-only" && role !== "author") hideComment = true;
@@ -21612,19 +21850,24 @@ var CLIENT_SCRIPT = `
       comment.classList.toggle("hidden-by-filter", hideComment);
     }
 
-    for (const row of document.querySelectorAll(".comment-thread-row[data-ai-thread]")) {
+    for (const row of container.querySelectorAll(".comment-thread-row[data-ai-thread]")) {
       const cards = Array.from(row.querySelectorAll(".ai-comment"));
       if (cards.length > 0) {
         const anyVisible = cards.some((c) => !c.classList.contains("hidden-by-filter"));
         row.classList.toggle("hidden-by-filter", !anyVisible);
       }
     }
+  }
+
+  function applyFilters() {
+    const hideReviewed = Boolean(hideReviewedCb && hideReviewedCb.checked);
+    if (panelDiff) applyCommentFilterToContainer(panelDiff);
 
     for (const group of groupSections) {
       const gid = group.getAttribute("data-group-id");
       const isReviewed = gid ? Boolean(state.reviewedGroups[gid]) : false;
       const hasFinding = group.getAttribute("data-has-finding") === "true";
-      const hasReviewerComment = Boolean(group.querySelector('.ai-comment[data-author-role="reviewer"]'));
+      const hasReviewerComment = group.getAttribute("data-has-reviewer-comment") === "true";
 
       let hideGroup = false;
       if (hideReviewed && isReviewed) hideGroup = true;
@@ -21635,10 +21878,10 @@ var CLIENT_SCRIPT = `
     }
   }
 
-  for (const btn of document.querySelectorAll(".filter-btn")) {
+  for (const btn of document.querySelectorAll(".filter-btn[data-filter]")) {
     btn.addEventListener("click", () => {
       activeFilter = btn.getAttribute("data-filter") || "all";
-      for (const sib of document.querySelectorAll(".filter-btn")) {
+      for (const sib of document.querySelectorAll(".filter-btn[data-filter]")) {
         sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
       }
       applyFilters();
@@ -21728,7 +21971,7 @@ var CLIENT_SCRIPT = `
     });
   }
 
-  // Fix / Dismiss triage buttons
+  // Fix / Dismiss triage buttons (initial static risk cards + delegated comment cards)
   function syncTriageUI(type, id) {
     const map = type === "risk" ? state.riskTriage : state.commentTriage;
     const current = map[id] || "";
@@ -21741,347 +21984,29 @@ var CLIENT_SCRIPT = `
     if (card) card.classList.toggle("is-dismissed", current === "dismiss");
   }
 
-  for (const btn of document.querySelectorAll(".triage-btn")) {
-    const type = btn.getAttribute("data-triage-type");
+  for (const btn of document.querySelectorAll('.triage-btn[data-triage-type="risk"]')) {
     const id = btn.getAttribute("data-triage-id");
-    const triage = btn.getAttribute("data-triage");
-    if (!type || !id || !triage) continue;
+    if (id) syncTriageUI("risk", id);
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest(".triage-btn") : null;
+    if (!target) return;
+    const type = target.getAttribute("data-triage-type");
+    const id = target.getAttribute("data-triage-id");
+    const triage = target.getAttribute("data-triage");
+    if (!type || !id || !triage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const map = type === "risk" ? state.riskTriage : state.commentTriage;
+    if (map[id] === triage) delete map[id];
+    else map[id] = triage;
+    saveState(state);
     syncTriageUI(type, id);
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const map = type === "risk" ? state.riskTriage : state.commentTriage;
-      if (map[id] === triage) delete map[id];
-      else map[id] = triage;
-      saveState(state);
-      syncTriageUI(type, id);
-      updateFeedbackButtonCount();
-    });
-  }
+    updateFeedbackButtonCount();
+  });
 
-  // Collapse / expand files
-  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
-  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
-
-  function syncToggleAllButton() {
-    if (!toggleAllFilesBtn) return;
-    const anyOpen = fileDetailsList.some((d) => d.open);
-    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
-  }
-
-  for (const detailsEl of fileDetailsList) {
-    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-    if (!collapseKey) continue;
-    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
-    detailsEl.addEventListener("toggle", () => {
-      const shouldBeCollapsed = !detailsEl.open;
-      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
-        if (shouldBeCollapsed) state.collapsedFiles[collapseKey] = true;
-        else delete state.collapsedFiles[collapseKey];
-        saveState(state);
-      }
-      syncToggleAllButton();
-    });
-  }
-  syncToggleAllButton();
-
-  if (toggleAllFilesBtn) {
-    toggleAllFilesBtn.addEventListener("click", () => {
-      const nextOpen = !fileDetailsList.some((d) => d.open);
-      for (const detailsEl of fileDetailsList) {
-        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-        detailsEl.open = nextOpen;
-        if (collapseKey) {
-          if (nextOpen) delete state.collapsedFiles[collapseKey];
-          else state.collapsedFiles[collapseKey] = true;
-        }
-      }
-      saveState(state);
-      syncToggleAllButton();
-    });
-  }
-
-  // Brief Changed Files (status filter + Path/Groups view switcher)
-  let activeBriefStatus = "all";
-  let activeBriefFilesView = "path";
-  const briefFilesSection = document.getElementById("sec-files");
-  const briefFilesEmpty = document.getElementById("brief-files-empty");
-
-  function applyBriefFileFilters() {
-    if (!briefFilesSection) return;
-    const rows = Array.from(briefFilesSection.querySelectorAll(".changed-file-row[data-file-status]"));
-    for (const row of rows) {
-      const status = row.getAttribute("data-file-status");
-      const hidden = activeBriefStatus !== "all" && status !== activeBriefStatus;
-      row.classList.toggle("hidden-by-filter", hidden);
-    }
-
-    for (const groupBox of briefFilesSection.querySelectorAll(".changed-file-group")) {
-      const anyVisible = Array.from(groupBox.querySelectorAll(".changed-file-row")).some(
-        (r) => !r.classList.contains("hidden-by-filter")
-      );
-      groupBox.classList.toggle("hidden-by-filter", !anyVisible);
-    }
-
-    const mechBox = briefFilesSection.querySelector("[data-brief-mechanical]");
-    let mechVisible = false;
-    if (mechBox) {
-      mechVisible = Array.from(mechBox.querySelectorAll(".changed-file-row")).some(
-        (r) => !r.classList.contains("hidden-by-filter")
-      );
-      mechBox.classList.toggle("hidden-by-filter", !mechVisible);
-    }
-
-    const activePanel = briefFilesSection.querySelector(
-      '.changed-files-panel[data-files-view-panel="' + CSS.escape(activeBriefFilesView) + '"]'
-    );
-    const panelVisible = activePanel
-      ? Array.from(activePanel.querySelectorAll(".changed-file-row")).some(
-          (r) => !r.classList.contains("hidden-by-filter")
-        )
-      : false;
-
-    if (briefFilesEmpty) {
-      briefFilesEmpty.classList.toggle("hidden-by-filter", panelVisible || mechVisible);
-    }
-  }
-
-  for (const btn of document.querySelectorAll("[data-files-view]")) {
-    btn.addEventListener("click", () => {
-      activeBriefFilesView = btn.getAttribute("data-files-view") || "path";
-      for (const sib of document.querySelectorAll("[data-files-view]")) {
-        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
-      }
-      for (const panel of document.querySelectorAll("[data-files-view-panel]")) {
-        const isTarget = panel.getAttribute("data-files-view-panel") === activeBriefFilesView;
-        panel.classList.toggle("hidden-by-filter", !isTarget);
-      }
-      applyBriefFileFilters();
-    });
-  }
-
-  for (const chip of document.querySelectorAll("[data-status-filter]")) {
-    chip.addEventListener("click", () => {
-      activeBriefStatus = chip.getAttribute("data-status-filter") || "all";
-      for (const sib of document.querySelectorAll("[data-status-filter]")) {
-        sib.setAttribute("aria-pressed", sib === chip ? "true" : "false");
-      }
-      applyBriefFileFilters();
-    });
-  }
-
-  // Code Diff file tree sidebar (toggle, search, Tree/Groups, reviewed sync)
-  const diffLayout = document.getElementById("diff-layout");
-  const toggleSidebarBtn = document.getElementById("toggle-sidebar-btn");
-  const sidebarSearchInput = document.getElementById("sidebar-file-search");
-  const sidebarEmptyMsg = document.getElementById("sidebar-empty-msg");
-  let activeSidebarView = "tree";
-
-  function syncSidebarCollapsed() {
-    const collapsed = Boolean(state.sidebarCollapsed);
-    if (diffLayout) diffLayout.classList.toggle("is-sidebar-collapsed", collapsed);
-    if (toggleSidebarBtn) {
-      toggleSidebarBtn.textContent = collapsed ? "Show Files" : "Hide Files";
-      toggleSidebarBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    }
-  }
-
-  if (toggleSidebarBtn) {
-    toggleSidebarBtn.addEventListener("click", () => {
-      state.sidebarCollapsed = !state.sidebarCollapsed;
-      saveState(state);
-      syncSidebarCollapsed();
-    });
-  }
-  syncSidebarCollapsed();
-
-  function syncSidebarReviewed() {
-    for (const btn of document.querySelectorAll(".tree-file-btn[data-file-groups]")) {
-      const raw = btn.getAttribute("data-file-groups") || "";
-      const gids = raw.split(",").filter(Boolean);
-      const allReviewed = gids.length > 0 && gids.every((gid) => Boolean(state.reviewedGroups[gid]));
-      btn.classList.toggle("is-reviewed", allReviewed);
-    }
-    for (const dir of document.querySelectorAll("[data-sidebar-group]")) {
-      const gid = dir.getAttribute("data-sidebar-group");
-      dir.classList.toggle("is-reviewed", Boolean(gid && state.reviewedGroups[gid]));
-    }
-  }
-
-  function applySidebarSearch() {
-    const query = (sidebarSearchInput ? sidebarSearchInput.value : "").trim().toLowerCase();
-    const panels = Array.from(document.querySelectorAll("[data-sidebar-panel]"));
-
-    for (const panel of panels) {
-      const fileBtns = Array.from(panel.querySelectorAll(".tree-file-btn"));
-      for (const btn of fileBtns) {
-        const hay = btn.getAttribute("data-file-path-lower") || "";
-        const match = query.length === 0 || hay.includes(query);
-        btn.classList.toggle("hidden-by-filter", !match);
-      }
-
-      const dirs = Array.from(panel.querySelectorAll("details.tree-dir")).reverse();
-      for (const dir of dirs) {
-        const anyVisible = Array.from(dir.querySelectorAll(".tree-file-btn")).some(
-          (b) => !b.classList.contains("hidden-by-filter")
-        );
-        dir.classList.toggle("hidden-by-filter", !anyVisible);
-        if (query.length > 0 && anyVisible) {
-          dir.open = true;
-        }
-      }
-    }
-
-    if (sidebarEmptyMsg) {
-      const activePanel = document.querySelector(
-        '[data-sidebar-panel="' + CSS.escape(activeSidebarView) + '"]'
-      );
-      const anyVisible = activePanel
-        ? Array.from(activePanel.querySelectorAll(".tree-file-btn")).some(
-            (b) => !b.classList.contains("hidden-by-filter")
-          )
-        : false;
-      sidebarEmptyMsg.classList.toggle("hidden-by-filter", anyVisible);
-    }
-  }
-
-  if (sidebarSearchInput) {
-    sidebarSearchInput.addEventListener("input", applySidebarSearch);
-  }
-
-  for (const btn of document.querySelectorAll("[data-sidebar-view]")) {
-    btn.addEventListener("click", () => {
-      activeSidebarView = btn.getAttribute("data-sidebar-view") || "tree";
-      for (const sib of document.querySelectorAll("[data-sidebar-view]")) {
-        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
-      }
-      for (const panel of document.querySelectorAll("[data-sidebar-panel]")) {
-        const isTarget = panel.getAttribute("data-sidebar-panel") === activeSidebarView;
-        panel.classList.toggle("hidden-by-filter", !isTarget);
-      }
-      applySidebarSearch();
-    });
-  }
-
-  function setActiveSidebarFile(path, isMechanical) {
-    for (const btn of document.querySelectorAll(".tree-file-btn")) {
-      const btnPath = btn.getAttribute(isMechanical ? "data-jump-mechanical" : "data-jump-path");
-      btn.classList.toggle("is-active-file", btnPath === path);
-    }
-  }
-
-  // Cross-tab jump links & Change Map SVG nodes
-  function findLineRows(path, side, line, groupId) {
-    const scope = groupId
-      ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupId) + '"]')
-      : document;
-    const root = scope || document;
-    const selector =
-      side === "old"
-        ? 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-old-line="' + String(line) + '"]'
-        : 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-new-line="' + String(line) + '"]';
-    return Array.from(root.querySelectorAll(selector));
-  }
-
-  function ensureFileExpanded(el) {
-    const detailsEl = el.closest("details.file-block");
-    if (detailsEl && !detailsEl.open) {
-      detailsEl.open = true;
-    }
-  }
-
-  function flashTarget(el) {
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash-target");
-    setTimeout(() => el.classList.remove("flash-target"), 1600);
-  }
-
-  for (const link of document.querySelectorAll("[data-jump-path]")) {
-    link.addEventListener("click", (event) => {
-      const path = link.getAttribute("data-jump-path");
-      const side = link.getAttribute("data-jump-side");
-      const lineRaw = link.getAttribute("data-jump-line");
-      const groupTarget = link.getAttribute("data-jump-group-target");
-      if (!path) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setActiveTab("diff");
-      setActiveSidebarFile(path, false);
-      if (side && lineRaw) {
-        let rows = findLineRows(path, side, Number(lineRaw), groupTarget);
-        if (rows.length === 0 && groupTarget) {
-          rows = findLineRows(path, side, Number(lineRaw), null);
-        }
-        if (rows[0]) {
-          const parentGroup = rows[0].closest("section.topic-group");
-          if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
-          ensureFileExpanded(rows[0]);
-          flashTarget(rows[0]);
-          return;
-        }
-      }
-      const targetGroup = groupTarget
-        ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupTarget) + '"]')
-        : null;
-      const fileEl =
-        (targetGroup &&
-          targetGroup.querySelector('[data-file-section="' + CSS.escape(path) + '"]')) ||
-        document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
-      if (fileEl) {
-        const parentGroup = fileEl.closest("section.topic-group");
-        if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
-        ensureFileExpanded(fileEl);
-        fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        fileEl.classList.add("flash-target");
-        setTimeout(() => fileEl.classList.remove("flash-target"), 1600);
-      }
-    });
-  }
-
-  for (const link of document.querySelectorAll("[data-jump-mechanical]")) {
-    link.addEventListener("click", (event) => {
-      const path = link.getAttribute("data-jump-mechanical");
-      if (!path) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setActiveTab("diff");
-      setActiveSidebarFile(path, true);
-      const mechDetails = document.querySelector("#panel-diff .mechanical-details");
-      if (mechDetails) {
-        mechDetails.open = true;
-        const item = mechDetails.querySelector('li[data-mechanical-file="' + CSS.escape(path) + '"]');
-        if (item) {
-          flashTarget(item);
-        } else {
-          mechDetails.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      }
-    });
-  }
-
-  for (const node of document.querySelectorAll("[data-jump-group]")) {
-    const jumpToGroup = () => {
-      const gid = node.getAttribute("data-jump-group");
-      if (!gid) return;
-      setActiveTab("diff");
-      const groupEl = document.querySelector('section.topic-group[data-group-id="' + CSS.escape(gid) + '"]');
-      if (groupEl) {
-        groupEl.classList.remove("hidden-by-filter");
-        groupEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        groupEl.classList.add("flash-target");
-        setTimeout(() => groupEl.classList.remove("flash-target"), 1600);
-      }
-    };
-    node.addEventListener("click", jumpToGroup);
-    node.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        jumpToGroup();
-      }
-    });
-  }
-
-  // User inline line notes (+)
+  // User inline line notes helpers
   function noteKey(path, side, line) {
     return path + "::" + side + "::" + String(line);
   }
@@ -22094,15 +22019,25 @@ var CLIENT_SCRIPT = `
     return { path, side, line };
   }
 
-  function renderUserNoteForRow(row, path, side, line, startEditing) {
-    const tbody = row.parentElement;
-    if (!tbody) return;
-    const key = noteKey(path, side, line);
-    const existingThread = tbody.querySelector('tr.user-note-row[data-note-key="' + CSS.escape(key) + '"]');
-    if (existingThread) existingThread.remove();
+  const lineNotesByPath = new Map();
+  function rebuildLineNotesByPath() {
+    lineNotesByPath.clear();
+    for (const key of Object.keys(state.lineNotes)) {
+      const parsed = parseNoteKey(key);
+      let set = lineNotesByPath.get(parsed.path);
+      if (!set) {
+        set = new Set();
+        lineNotesByPath.set(parsed.path, set);
+      }
+      set.add(parsed.side + "\\0" + String(parsed.line));
+    }
+  }
+  rebuildLineNotesByPath();
 
+  function buildUserNoteRowEl(row, path, side, line, startEditing) {
+    const key = noteKey(path, side, line);
     const saved = state.lineNotes[key];
-    if (!saved && !startEditing) return;
+    if (!saved && !startEditing) return null;
 
     const noteRow = document.createElement("tr");
     noteRow.className = "comment-thread-row user-note-row";
@@ -22148,6 +22083,7 @@ var CLIENT_SCRIPT = `
       deleteBtn.textContent = "Delete";
       deleteBtn.addEventListener("click", () => {
         delete state.lineNotes[key];
+        rebuildLineNotesByPath();
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
         updateFeedbackButtonCount();
@@ -22166,10 +22102,11 @@ var CLIENT_SCRIPT = `
             path,
             side,
             line,
-            snippet: row.getAttribute("data-line-text") || "",
+            snippet: lookupLineSnippet(path, side, line),
             body: text,
           };
         }
+        rebuildLineNotesByPath();
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
         updateFeedbackButtonCount();
@@ -22179,8 +22116,7 @@ var CLIENT_SCRIPT = `
       box.append(textarea, actions);
       cell.appendChild(box);
       noteRow.appendChild(cell);
-      row.after(noteRow);
-      textarea.focus();
+      noteRow._focusTarget = textarea;
     } else if (saved) {
       const bodyEl = document.createElement("div");
       bodyEl.className = "ai-comment-body";
@@ -22203,6 +22139,7 @@ var CLIENT_SCRIPT = `
       delBtn.textContent = "Delete";
       delBtn.addEventListener("click", () => {
         delete state.lineNotes[key];
+        rebuildLineNotesByPath();
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
         updateFeedbackButtonCount();
@@ -22212,32 +22149,1355 @@ var CLIENT_SCRIPT = `
       box.append(bodyEl, actions);
       cell.appendChild(box);
       noteRow.appendChild(cell);
-      row.after(noteRow);
     }
+
+    return noteRow;
   }
 
-  for (const btn of document.querySelectorAll(".line-note-trigger")) {
-    btn.addEventListener("click", () => {
-      const row = btn.closest("tr.diff-row");
-      if (!row) return;
-      const path = row.getAttribute("data-file-path");
-      const newLine = row.getAttribute("data-new-line");
-      const oldLine = row.getAttribute("data-old-line");
-      if (!path) return;
-      const side = newLine ? "new" : "old";
-      const line = Number(newLine || oldLine);
-      if (!Number.isFinite(line)) return;
-      renderUserNoteForRow(row, path, side, line, true);
+  function renderUserNoteForRow(row, path, side, line, startEditing) {
+    const tbody = row.parentElement;
+    if (!tbody) return;
+    const key = noteKey(path, side, line);
+    const existingThread = tbody.querySelector('tr.user-note-row[data-note-key="' + CSS.escape(key) + '"]');
+    if (existingThread) existingThread.remove();
+
+    const noteRow = buildUserNoteRowEl(row, path, side, line, startEditing);
+    if (!noteRow) return;
+    row.after(noteRow);
+    if (noteRow._focusTarget) noteRow._focusTarget.focus();
+  }
+
+  // Lazy progressive diff renderer
+  function formatLineSpan(line, endLine) {
+    return endLine !== undefined && endLine > line ? "L" + String(line) + "\u2013L" + String(endLine) : "L" + String(line);
+  }
+
+  function createAuthorCardEl(a) {
+    const card = el("div", "ai-comment");
+    card.setAttribute("data-author-role", "author");
+    card.setAttribute("data-kind", a.kind);
+    const head = el("div", "ai-comment-head");
+    const meta = el("div", "ai-comment-meta");
+    meta.appendChild(el("strong", "", "Author \xB7 " + a.kind));
+    meta.appendChild(el("span", "", a.side + ":" + formatLineSpan(a.line, a.endLine)));
+    head.appendChild(meta);
+    card.appendChild(head);
+    card.appendChild(el("div", "ai-comment-body", a.body));
+    return card;
+  }
+
+  function createReviewerCardEl(c) {
+    const currentTriage = state.commentTriage[c.id] || "";
+    const card = el("div", currentTriage === "dismiss" ? "ai-comment is-dismissed" : "ai-comment");
+    card.setAttribute("data-author-role", "reviewer");
+    card.setAttribute("data-kind", c.kind);
+    card.setAttribute("data-comment-id", c.id);
+
+    const head = el("div", "ai-comment-head");
+    const meta = el("div", "ai-comment-meta");
+    const tagClass =
+      c.kind === "contradiction" || c.kind === "drift"
+        ? "quiet-tag tag-danger"
+        : c.kind === "risk" || c.kind === "question"
+          ? "quiet-tag tag-warn"
+          : "quiet-tag";
+    meta.appendChild(el("span", tagClass, "Reviewer \xB7 " + c.kind));
+    meta.appendChild(el("span", "", c.side + ":" + formatLineSpan(c.line, c.endLine)));
+
+    const triageGroup = el("div", "triage-group");
+    const fixBtn = el("button", "btn btn-sm triage-btn", "Fix");
+    fixBtn.type = "button";
+    fixBtn.setAttribute("data-triage-type", "comment");
+    fixBtn.setAttribute("data-triage-id", c.id);
+    fixBtn.setAttribute("data-triage", "fix");
+    fixBtn.setAttribute("aria-pressed", currentTriage === "fix" ? "true" : "false");
+
+    const dismissBtn = el("button", "btn btn-sm triage-btn", "Dismiss");
+    dismissBtn.type = "button";
+    dismissBtn.setAttribute("data-triage-type", "comment");
+    dismissBtn.setAttribute("data-triage-id", c.id);
+    dismissBtn.setAttribute("data-triage", "dismiss");
+    dismissBtn.setAttribute("aria-pressed", currentTriage === "dismiss" ? "true" : "false");
+
+    triageGroup.append(fixBtn, dismissBtn);
+    head.append(meta, triageGroup);
+    card.appendChild(head);
+    card.appendChild(el("div", "ai-comment-body", c.body));
+    return card;
+  }
+
+  function collectAnchoredItems(filePath, line, itemMap) {
+    const result = [];
+    if (line.oldLine !== null) {
+      const oldMatches = itemMap.get(anchorKey(filePath, "old", line.oldLine));
+      if (oldMatches) result.push(...oldMatches);
+    }
+    if (line.newLine !== null) {
+      const newMatches = itemMap.get(anchorKey(filePath, "new", line.newLine));
+      if (newMatches) result.push(...newMatches);
+    }
+    return result;
+  }
+
+  function addInterval(intervals, start, end, maxLen) {
+    const s = Math.max(0, start);
+    const e = Math.min(maxLen, end);
+    if (s >= e) return;
+    intervals.push([s, e]);
+    intervals.sort((a, b) => a[0] - b[0]);
+    const merged = [intervals[0]];
+    for (let i = 1; i < intervals.length; i += 1) {
+      const prev = merged[merged.length - 1];
+      const curr = intervals[i];
+      if (curr[0] <= prev[1] + 10) {
+        prev[1] = Math.max(prev[1], curr[1]);
+      } else {
+        merged.push(curr);
+      }
+    }
+    intervals.length = 0;
+    intervals.push(...merged);
+  }
+
+  function selectFileHunks(file, hunkIdsRaw) {
+    if (!hunkIdsRaw) return file.hunks;
+    const wanted = new Set(hunkIdsRaw.split(",").filter(Boolean));
+    return file.hunks.filter((h) => wanted.has(h.hunkId));
+  }
+
+  function initIntervals(record) {
+    const intervalsByHunk = record.hunks.map(() => []);
+    if (record.totalLines <= FILE_INITIAL_LINE_BUDGET) {
+      for (let i = 0; i < record.hunks.length; i += 1) {
+        const len = record.hunks[i].lines.length;
+        if (len > 0) intervalsByHunk[i].push([0, len]);
+      }
+      record.intervalsByHunk = intervalsByHunk;
+      return;
+    }
+
+    let remaining = FILE_INITIAL_LINE_BUDGET;
+    const fileNotes = lineNotesByPath.get(record.file.path);
+
+    for (let hIdx = 0; hIdx < record.hunks.length; hIdx += 1) {
+      const hunk = record.hunks[hIdx];
+      const len = hunk.lines.length;
+      if (remaining > 0 && len > 0) {
+        const take = Math.min(len, remaining);
+        addInterval(intervalsByHunk[hIdx], 0, take, len);
+        remaining -= take;
+      }
+
+      for (let lIdx = 0; lIdx < len; lIdx += 1) {
+        const line = hunk.lines[lIdx];
+        const hasAuthor = collectAnchoredItems(record.file.path, line, annotationMap).length > 0;
+        const hasReviewer = collectAnchoredItems(record.file.path, line, commentMap).length > 0;
+        let hasUserNote = false;
+        if (fileNotes) {
+          if (line.oldLine !== null && fileNotes.has("old\\0" + String(line.oldLine))) hasUserNote = true;
+          if (line.newLine !== null && fileNotes.has("new\\0" + String(line.newLine))) hasUserNote = true;
+        }
+        if (hasAuthor || hasReviewer || hasUserNote) {
+          addInterval(intervalsByHunk[hIdx], lIdx - CONTEXT_RADIUS, lIdx + CONTEXT_RADIUS + 1, len);
+        }
+      }
+    }
+
+    record.intervalsByHunk = intervalsByHunk;
+  }
+
+  function buildGapRowEl(hunkIdx, gapStart, gapEnd) {
+    const gapLen = gapEnd - gapStart;
+    const tr = el("tr", "diff-gap-row");
+    const td = document.createElement("td");
+    td.colSpan = 4;
+
+    const bar = el("div", "diff-gap-bar");
+    bar.appendChild(el("span", "muted", String(gapLen) + " hidden line" + (gapLen === 1 ? "" : "s")));
+
+    const actions = el("div", "diff-gap-actions");
+    if (gapLen > FILE_LOAD_STEP) {
+      const stepBtn = el("button", "btn btn-sm diff-gap-btn", "Show next " + String(FILE_LOAD_STEP) + " lines");
+      stepBtn.type = "button";
+      stepBtn.setAttribute("data-hunk-index", String(hunkIdx));
+      stepBtn.setAttribute("data-gap-start", String(gapStart));
+      stepBtn.setAttribute("data-gap-end", String(gapEnd));
+      stepBtn.setAttribute("data-gap-action", "step");
+      actions.appendChild(stepBtn);
+    }
+
+    const allLabel = gapLen > FILE_LOAD_STEP ? "Show all (" + String(gapLen) + " lines)" : "Show " + String(gapLen) + " hidden lines";
+    const allBtn = el("button", "btn btn-sm diff-gap-btn", allLabel);
+    allBtn.type = "button";
+    allBtn.setAttribute("data-hunk-index", String(hunkIdx));
+    allBtn.setAttribute("data-gap-start", String(gapStart));
+    allBtn.setAttribute("data-gap-end", String(gapEnd));
+    allBtn.setAttribute("data-gap-action", "all");
+    actions.appendChild(allBtn);
+
+    bar.appendChild(actions);
+    td.appendChild(bar);
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function buildHunkTbodyContent(record, hunkIdx) {
+    const frag = document.createDocumentFragment();
+    const file = record.file;
+    const hunk = record.hunks[hunkIdx];
+    const intervals = record.intervalsByHunk[hunkIdx] || [];
+    const lines = hunk.lines;
+    let cursor = 0;
+
+    for (const [start, end] of intervals) {
+      if (start > cursor) {
+        frag.appendChild(buildGapRowEl(hunkIdx, cursor, start));
+      }
+      for (let i = start; i < end; i += 1) {
+        const line = lines[i];
+        const prefix = line.kind === "add" ? "+" : line.kind === "delete" ? "-" : " ";
+        const primarySide = line.newLine !== null ? "new" : "old";
+        const primaryNum = line.newLine !== null ? line.newLine : line.oldLine;
+
+        const tr = el("tr", "diff-row kind-" + line.kind);
+        tr.id = "line-" + file.fileId + "-" + primarySide + "-" + String(primaryNum);
+        tr.setAttribute("data-file-id", file.fileId);
+        tr.setAttribute("data-file-path", file.path);
+        if (line.oldLine !== null) tr.setAttribute("data-old-line", String(line.oldLine));
+        if (line.newLine !== null) tr.setAttribute("data-new-line", String(line.newLine));
+
+        const actTd = el("td", "diff-act");
+        const noteBtn = el("button", "line-note-trigger", "+");
+        noteBtn.type = "button";
+        noteBtn.title = "Add line note";
+        noteBtn.setAttribute("aria-label", "Add note on line " + String(primaryNum));
+        actTd.appendChild(noteBtn);
+
+        const oldTd = el("td", "diff-num", line.oldLine !== null ? String(line.oldLine) : "");
+        if (line.kind === "context" && line.oldLine !== null) {
+          oldTd.id = "line-" + file.fileId + "-old-" + String(line.oldLine);
+        }
+        const newTd = el("td", "diff-num", line.newLine !== null ? String(line.newLine) : "");
+        const codeTd = el("td", "diff-code", prefix + line.content);
+
+        tr.append(actTd, oldTd, newTd, codeTd);
+        frag.appendChild(tr);
+
+        const matchedAnnotations = collectAnchoredItems(file.path, line, annotationMap);
+        const matchedComments = collectAnchoredItems(file.path, line, commentMap);
+        if (matchedAnnotations.length > 0 || matchedComments.length > 0) {
+          const threadRow = el("tr", "comment-thread-row");
+          threadRow.setAttribute("data-ai-thread", "true");
+          const threadTd = document.createElement("td");
+          threadTd.colSpan = 4;
+          const stack = el("div", "thread-stack");
+          for (const a of matchedAnnotations) stack.appendChild(createAuthorCardEl(a));
+          for (const c of matchedComments) stack.appendChild(createReviewerCardEl(c));
+          threadTd.appendChild(stack);
+          threadRow.appendChild(threadTd);
+          frag.appendChild(threadRow);
+        }
+
+        const noteRow = buildUserNoteRowEl(tr, file.path, primarySide, primaryNum, false);
+        if (noteRow) {
+          frag.appendChild(noteRow);
+        }
+      }
+      cursor = end;
+    }
+
+    if (cursor < lines.length) {
+      frag.appendChild(buildGapRowEl(hunkIdx, cursor, lines.length));
+    }
+
+    applyCommentFilterToContainer(frag);
+    return frag;
+  }
+
+  function mountFileRecord(record) {
+    if (record.mounted) return;
+    if (!record.intervalsByHunk) initIntervals(record);
+
+    const frag = document.createDocumentFragment();
+    for (let hIdx = 0; hIdx < record.hunks.length; hIdx += 1) {
+      const hunk = record.hunks[hIdx];
+      frag.appendChild(el("div", "hunk-header", hunk.hunkId + " \xB7 " + hunk.header));
+      const scroll = el("div", "diff-scroll");
+      const table = el("table", "diff-table");
+      const tbody = document.createElement("tbody");
+      tbody.setAttribute("data-hunk-index", String(hIdx));
+      tbody.appendChild(buildHunkTbodyContent(record, hIdx));
+      table.appendChild(tbody);
+      scroll.appendChild(table);
+      frag.appendChild(scroll);
+    }
+
+    record.mountEl.replaceChildren(frag);
+    record.mountEl.setAttribute("data-render-state", "mounted");
+    record.mounted = true;
+  }
+
+  function rerenderHunkTbody(record, hunkIdx) {
+    const tbody = record.mountEl.querySelector('tbody[data-hunk-index="' + String(hunkIdx) + '"]');
+    if (!tbody) return;
+    tbody.replaceChildren(buildHunkTbodyContent(record, hunkIdx));
+  }
+
+  function findRowInDetails(detailsEl, side, lineNum) {
+    const attr = side === "old" ? "data-old-line" : "data-new-line";
+    return detailsEl.querySelector('tr.diff-row[' + attr + '="' + String(lineNum) + '"]');
+  }
+
+  function ensureLineVisible(detailsEl, side, lineNum) {
+    const record = fileRecordMap.get(detailsEl);
+    if (!record) return null;
+
+    const existing = record.mounted ? findRowInDetails(detailsEl, side, lineNum) : null;
+    if (existing) return existing;
+
+    for (let hIdx = 0; hIdx < record.hunks.length; hIdx += 1) {
+      const hunk = record.hunks[hIdx];
+      for (let lIdx = 0; lIdx < hunk.lines.length; lIdx += 1) {
+        const line = hunk.lines[lIdx];
+        const matched = side === "old" ? line.oldLine === lineNum : line.newLine === lineNum;
+        if (matched) {
+          if (!record.intervalsByHunk) initIntervals(record);
+          addInterval(record.intervalsByHunk[hIdx], lIdx - JUMP_BEFORE, lIdx + JUMP_AFTER, hunk.lines.length);
+          if (!record.mounted) mountFileRecord(record);
+          else rerenderHunkTbody(record, hIdx);
+          return findRowInDetails(detailsEl, side, lineNum);
+        }
+      }
+    }
+
+    if (!record.mounted) mountFileRecord(record);
+    return null;
+  }
+
+  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
+  const fileRecordMap = new Map();
+  for (const detailsEl of fileDetailsList) {
+    const path = detailsEl.getAttribute("data-file-section");
+    const groupId = detailsEl.getAttribute("data-group-id") || "";
+    const hunkIdsRaw = detailsEl.getAttribute("data-hunk-ids");
+    const mountEl = detailsEl.querySelector(".file-diff-mount");
+    const file = path ? fileByPath.get(path) : null;
+    if (!mountEl || !file) continue;
+    const hunks = selectFileHunks(file, hunkIdsRaw);
+    let totalLines = 0;
+    for (const h of hunks) totalLines += h.lines.length;
+    fileRecordMap.set(detailsEl, {
+      detailsEl,
+      mountEl,
+      file,
+      groupId,
+      hunks,
+      totalLines,
+      intervalsByHunk: null,
+      mounted: false,
     });
   }
 
-  for (const key of Object.keys(state.lineNotes)) {
-    const parsed = parseNoteKey(key);
-    const rows = findLineRows(parsed.path, parsed.side, parsed.line);
-    if (rows[0]) {
-      renderUserNoteForRow(rows[0], parsed.path, parsed.side, parsed.line, false);
+  function isElementNearViewport(node, marginPx) {
+    if (typeof node.getBoundingClientRect !== "function") return true;
+    const rect = node.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    const vh = window.innerHeight || 800;
+    return rect.bottom >= -marginPx && rect.top <= vh + marginPx;
+  }
+
+  function mountVisibleOpenFiles() {
+    if (state.activeTab !== "diff") return;
+    for (const record of fileRecordMap.values()) {
+      if (!record.mounted && record.detailsEl.open && isElementNearViewport(record.detailsEl, 700)) {
+        mountFileRecord(record);
+      }
     }
   }
+
+  let fileObserver = null;
+  if (typeof IntersectionObserver === "function") {
+    fileObserver = new IntersectionObserver(
+      (entries) => {
+        if (state.activeTab !== "diff") return;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const record = fileRecordMap.get(entry.target);
+          if (record && !record.mounted && record.detailsEl.open) {
+            mountFileRecord(record);
+          }
+        }
+      },
+      { root: null, rootMargin: "600px 0px", threshold: 0 }
+    );
+    for (const record of fileRecordMap.values()) {
+      fileObserver.observe(record.detailsEl);
+    }
+  }
+
+  // Collapse / expand files (with batched bulk state updates)
+  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
+  let bulkToggling = false;
+
+  function defaultFileOpen() {
+    return !isLargeDiff;
+  }
+
+  function getInitialFileOpen(collapseKey) {
+    if (Object.prototype.hasOwnProperty.call(state.collapsedFiles, collapseKey)) {
+      return !state.collapsedFiles[collapseKey];
+    }
+    return defaultFileOpen();
+  }
+
+  function setCollapsedOverride(collapseKey, isOpen) {
+    if (isOpen === defaultFileOpen()) {
+      delete state.collapsedFiles[collapseKey];
+    } else {
+      state.collapsedFiles[collapseKey] = !isOpen;
+    }
+  }
+
+  function syncToggleAllButton() {
+    if (!toggleAllFilesBtn) return;
+    const anyOpen = fileDetailsList.some((d) => d.open);
+    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
+  }
+
+  for (const detailsEl of fileDetailsList) {
+    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+    if (!collapseKey) continue;
+    detailsEl.open = getInitialFileOpen(collapseKey);
+  }
+  syncToggleAllButton();
+
+  if (panelDiff) {
+    panelDiff.addEventListener(
+      "toggle",
+      (event) => {
+        if (bulkToggling) return;
+        const detailsEl = event.target;
+        if (!(detailsEl instanceof Element) || !detailsEl.classList.contains("file-block")) return;
+        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+        if (collapseKey) {
+          setCollapsedOverride(collapseKey, detailsEl.open);
+          saveState(state);
+        }
+        syncToggleAllButton();
+        if (detailsEl.open) {
+          const record = fileRecordMap.get(detailsEl);
+          if (record && !record.mounted) mountFileRecord(record);
+        }
+      },
+      true
+    );
+
+    panelDiff.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const noteTrigger = target.closest(".line-note-trigger");
+      if (noteTrigger) {
+        const row = noteTrigger.closest("tr.diff-row");
+        if (!row) return;
+        const path = row.getAttribute("data-file-path");
+        const newLine = row.getAttribute("data-new-line");
+        const oldLine = row.getAttribute("data-old-line");
+        if (!path) return;
+        const side = newLine ? "new" : "old";
+        const line = Number(newLine || oldLine);
+        if (!Number.isFinite(line)) return;
+        renderUserNoteForRow(row, path, side, line, true);
+        return;
+      }
+
+      const gapBtn = target.closest(".diff-gap-btn");
+      if (gapBtn) {
+        const detailsEl = gapBtn.closest("details.file-block");
+        const record = detailsEl ? fileRecordMap.get(detailsEl) : null;
+        if (!record) return;
+        const hIdx = Number(gapBtn.getAttribute("data-hunk-index"));
+        const gapStart = Number(gapBtn.getAttribute("data-gap-start"));
+        const gapEnd = Number(gapBtn.getAttribute("data-gap-end"));
+        const action = gapBtn.getAttribute("data-gap-action");
+        const hunk = record.hunks[hIdx];
+        if (!hunk) return;
+        const nextEnd = action === "step" ? Math.min(gapEnd, gapStart + FILE_LOAD_STEP) : gapEnd;
+        addInterval(record.intervalsByHunk[hIdx], gapStart, nextEnd, hunk.lines.length);
+        rerenderHunkTbody(record, hIdx);
+      }
+    });
+  }
+
+  if (toggleAllFilesBtn) {
+    toggleAllFilesBtn.addEventListener("click", () => {
+      const nextOpen = !fileDetailsList.some((d) => d.open);
+      bulkToggling = true;
+      for (const detailsEl of fileDetailsList) {
+        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+        detailsEl.open = nextOpen;
+        if (collapseKey) setCollapsedOverride(collapseKey, nextOpen);
+      }
+      bulkToggling = false;
+      saveState(state);
+      syncToggleAllButton();
+      if (nextOpen) {
+        if (!fileObserver) {
+          for (const record of fileRecordMap.values()) {
+            if (!record.mounted) mountFileRecord(record);
+          }
+        } else {
+          mountVisibleOpenFiles();
+        }
+      }
+    });
+  }
+
+  // Brief Changed Files (paginated/lazy on >50 files + Path/Groups view switcher)
+  let activeBriefStatus = "all";
+  let activeBriefFilesView = "path";
+  let briefPathLimit = BRIEF_FILES_PAGE_SIZE;
+  const briefFilesSection = document.getElementById("sec-files");
+  const briefFilesEmpty = document.getElementById("brief-files-empty");
+  const isBriefLazy = Boolean(briefFilesSection && briefFilesSection.getAttribute("data-brief-files-lazy") === "true");
+
+  function createChangedFileRowEl(file, opts) {
+    const row = el(
+      "div",
+      opts.isMechanical ? "changed-file-row changed-file-row-mechanical" : "changed-file-row"
+    );
+    row.setAttribute("data-file-status", file.status);
+
+    const btn = el("button", "changed-file-link");
+    btn.type = "button";
+    if (opts.isMechanical) {
+      btn.setAttribute("data-jump-mechanical", file.path);
+    } else {
+      btn.setAttribute("data-jump-path", file.path);
+      if (opts.jumpGroupId) btn.setAttribute("data-jump-group-target", opts.jumpGroupId);
+    }
+
+    const main = el("span", "changed-file-main");
+    main.appendChild(createStatusBadgeEl(file.status));
+
+    const pathWrap = el("span", "changed-file-path");
+    if (file.oldPath !== null) {
+      pathWrap.appendChild(el("span", "rename-arrow", file.oldPath + " \u2192 "));
+    }
+    const parts = splitPathParts(file.path);
+    if (parts.dir.length > 0) {
+      pathWrap.appendChild(el("span", "changed-file-dir", parts.dir));
+    }
+    pathWrap.appendChild(el("span", "changed-file-name", parts.base));
+    main.appendChild(pathWrap);
+
+    if (opts.isMechanical) {
+      main.appendChild(el("span", "muted", "(" + file.categoryReason + ")"));
+    }
+    if (opts.groups && opts.groups.length > 0) {
+      for (const g of opts.groups) {
+        const chip = el("span", "group-chip", "#" + String(g.order));
+        chip.title = "#" + String(g.order) + " " + g.title;
+        main.appendChild(chip);
+      }
+    }
+    if (opts.hasFinding) {
+      const dot = el("span", "tree-finding-dot");
+      dot.title = "Has review finding";
+      dot.setAttribute("aria-label", "Has review finding");
+      main.appendChild(dot);
+    }
+
+    btn.append(main, createFileStatsEl(file));
+    row.appendChild(btn);
+
+    if (opts.notes && opts.notes.length > 0) {
+      row.appendChild(el("div", "changed-file-note", opts.notes.join(" / ")));
+    }
+    return row;
+  }
+
+  function renderLazyBriefPathPanel() {
+    if (!briefFilesSection || !isBriefLazy) return;
+    const panel = briefFilesSection.querySelector('[data-files-view-panel="path"]');
+    if (!panel) return;
+
+    const matching =
+      activeBriefStatus === "all"
+        ? nonMechanicalFiles
+        : nonMechanicalFiles.filter((f) => f.status === activeBriefStatus);
+
+    const listEl = panel.querySelector(".changed-files-list");
+    const moreEl = panel.querySelector('[data-brief-more="path"]');
+
+    if (matching.length === 0) {
+      if (listEl) listEl.replaceChildren();
+      if (moreEl) moreEl.replaceChildren();
+    } else {
+      const shown = matching.slice(0, briefPathLimit);
+      const frag = document.createDocumentFragment();
+      for (const file of shown) {
+        frag.appendChild(
+          createChangedFileRowEl(file, {
+            groups: groupsByPath.get(file.path),
+            notes: notesByPath.get(file.path),
+            hasFinding: findingPaths.has(file.path),
+          })
+        );
+      }
+      if (listEl) listEl.replaceChildren(frag);
+
+      if (moreEl) {
+        moreEl.replaceChildren();
+        if (matching.length > shown.length) {
+          const remaining = matching.length - shown.length;
+          const info = el("span", "muted", "Showing " + String(shown.length) + " of " + String(matching.length) + " files");
+          const nextBtn = el("button", "btn btn-sm", "Show next " + String(Math.min(BRIEF_FILES_PAGE_SIZE, remaining)));
+          nextBtn.type = "button";
+          nextBtn.addEventListener("click", () => {
+            briefPathLimit += BRIEF_FILES_PAGE_SIZE;
+            renderLazyBriefPathPanel();
+          });
+          const allBtn = el("button", "btn btn-sm", "Show all (" + String(matching.length) + ")");
+          allBtn.type = "button";
+          allBtn.addEventListener("click", () => {
+            briefPathLimit = matching.length;
+            renderLazyBriefPathPanel();
+          });
+          moreEl.append(info, nextBtn, allBtn);
+        }
+      }
+    }
+  }
+
+  function mountBriefGroupsIfNeeded() {
+    if (!briefFilesSection) return;
+    const groupsPanel = briefFilesSection.querySelector('[data-files-view-panel="groups"][data-lazy-mount="brief-groups"]');
+    if (!groupsPanel) return;
+
+    const frag = document.createDocumentFragment();
+    if (sortedGroups.length === 0) {
+      frag.appendChild(el("div", "muted", "No topic groups defined."));
+    } else {
+      for (const group of sortedGroups) {
+        const seenPaths = new Set();
+        const groupFiles = [];
+        const notesByFile = new Map();
+        for (const ref of group.files) {
+          const trimmedNote = typeof ref.note === "string" ? ref.note.trim() : "";
+          if (trimmedNote.length > 0) {
+            const list = notesByFile.get(ref.path) || [];
+            if (!list.includes(trimmedNote)) list.push(trimmedNote);
+            notesByFile.set(ref.path, list);
+          }
+          if (!seenPaths.has(ref.path)) {
+            seenPaths.add(ref.path);
+            const file = fileByPath.get(ref.path);
+            if (file) groupFiles.push(file);
+          }
+        }
+
+        let additions = 0;
+        let deletions = 0;
+        const box = el("div", "changed-file-group");
+        box.setAttribute("data-changed-group-id", group.id);
+        const list = el("div", "changed-files-list");
+        for (const file of groupFiles) {
+          additions += file.additions;
+          deletions += file.deletions;
+          list.appendChild(
+            createChangedFileRowEl(file, {
+              notes: notesByFile.get(file.path),
+              hasFinding: findingPaths.has(file.path),
+              jumpGroupId: group.id,
+            })
+          );
+        }
+
+        const head = el("div", "changed-file-group-head");
+        const left = document.createElement("span");
+        left.append(
+          el("span", "group-num", "#" + String(group.order)),
+          document.createTextNode(" "),
+          el("strong", "", group.title),
+          document.createTextNode(" "),
+          el("span", "muted", "(" + String(groupFiles.length) + " file" + (groupFiles.length === 1 ? "" : "s") + ")")
+        );
+        const right = el("span", "file-stat-wrap");
+        right.append(el("span", "stat-add", "+" + String(additions)), el("span", "stat-del", "-" + String(deletions)));
+        head.append(left, right);
+        box.append(head, list);
+        frag.appendChild(box);
+      }
+    }
+
+    groupsPanel.replaceChildren(frag);
+    groupsPanel.removeAttribute("data-lazy-mount");
+  }
+
+  function applyBriefFileFilters() {
+    if (!briefFilesSection) return;
+    if (isBriefLazy && activeBriefFilesView === "path") {
+      renderLazyBriefPathPanel();
+    } else {
+      const targetScope = isBriefLazy
+        ? briefFilesSection.querySelector('[data-files-view-panel="groups"]')
+        : briefFilesSection;
+      if (targetScope) {
+        for (const row of targetScope.querySelectorAll(".changed-file-row[data-file-status]")) {
+          const status = row.getAttribute("data-file-status");
+          const hidden = activeBriefStatus !== "all" && status !== activeBriefStatus;
+          row.classList.toggle("hidden-by-filter", hidden);
+        }
+        for (const groupBox of targetScope.querySelectorAll(".changed-file-group")) {
+          const anyVisible = Array.from(groupBox.querySelectorAll(".changed-file-row")).some(
+            (r) => !r.classList.contains("hidden-by-filter")
+          );
+          groupBox.classList.toggle("hidden-by-filter", !anyVisible);
+        }
+      }
+    }
+
+    const mechBox = briefFilesSection.querySelector("[data-brief-mechanical]");
+    let mechVisible = false;
+    if (mechBox) {
+      for (const row of mechBox.querySelectorAll(".changed-file-row[data-file-status]")) {
+        const status = row.getAttribute("data-file-status");
+        const hidden = activeBriefStatus !== "all" && status !== activeBriefStatus;
+        row.classList.toggle("hidden-by-filter", hidden);
+        if (!hidden) mechVisible = true;
+      }
+      mechBox.classList.toggle("hidden-by-filter", !mechVisible);
+    }
+
+    let panelVisible = false;
+    if (isBriefLazy && activeBriefFilesView === "path") {
+      panelVisible =
+        activeBriefStatus === "all"
+          ? nonMechanicalFiles.length > 0
+          : nonMechanicalFiles.some((f) => f.status === activeBriefStatus);
+    } else {
+      const activePanel = briefFilesSection.querySelector(
+        '.changed-files-panel[data-files-view-panel="' + CSS.escape(activeBriefFilesView) + '"]'
+      );
+      panelVisible = activePanel
+        ? Array.from(activePanel.querySelectorAll(".changed-file-row")).some(
+            (r) => !r.classList.contains("hidden-by-filter")
+          )
+        : false;
+    }
+
+    if (briefFilesEmpty) {
+      briefFilesEmpty.classList.toggle("hidden-by-filter", panelVisible || mechVisible);
+    }
+  }
+
+  for (const btn of document.querySelectorAll("[data-files-view]")) {
+    btn.addEventListener("click", () => {
+      activeBriefFilesView = btn.getAttribute("data-files-view") || "path";
+      if (activeBriefFilesView === "groups") {
+        mountBriefGroupsIfNeeded();
+      }
+      for (const sib of document.querySelectorAll("[data-files-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-files-view-panel]")) {
+        const isTarget = panel.getAttribute("data-files-view-panel") === activeBriefFilesView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  for (const chip of document.querySelectorAll("[data-status-filter]")) {
+    chip.addEventListener("click", () => {
+      activeBriefStatus = chip.getAttribute("data-status-filter") || "all";
+      briefPathLimit = BRIEF_FILES_PAGE_SIZE;
+      for (const sib of document.querySelectorAll("[data-status-filter]")) {
+        sib.setAttribute("aria-pressed", sib === chip ? "true" : "false");
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  // Code Diff file tree sidebar (toggle, debounced cached search, lazy Groups, reviewed sync)
+  const diffLayout = document.getElementById("diff-layout");
+  const toggleSidebarBtn = document.getElementById("toggle-sidebar-btn");
+  const sidebarSearchInput = document.getElementById("sidebar-file-search");
+  const sidebarEmptyMsg = document.getElementById("sidebar-empty-msg");
+  let activeSidebarView = "tree";
+
+  function syncSidebarCollapsed() {
+    const collapsed = Boolean(state.sidebarCollapsed);
+    if (diffLayout) diffLayout.classList.toggle("is-sidebar-collapsed", collapsed);
+    if (toggleSidebarBtn) {
+      toggleSidebarBtn.textContent = collapsed ? "Show Files" : "Hide Files";
+      toggleSidebarBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+
+  if (toggleSidebarBtn) {
+    toggleSidebarBtn.addEventListener("click", () => {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      saveState(state);
+      syncSidebarCollapsed();
+    });
+  }
+  syncSidebarCollapsed();
+
+  function createSidebarFileBtnEl(file, opts) {
+    const { base } = splitPathParts(file.path);
+    const searchKey = (file.oldPath !== null ? file.oldPath + " " + file.path : file.path).toLowerCase();
+    const tooltipBase = file.oldPath !== null ? file.oldPath + " -> " + file.path : file.path;
+
+    const btn = el("button", "tree-file-btn");
+    btn.type = "button";
+    btn.title = tooltipBase + " (" + file.status + ", +" + String(file.additions) + " -" + String(file.deletions) + ")";
+    btn.setAttribute("data-file-path-lower", searchKey);
+    if (opts.isMechanical) {
+      btn.setAttribute("data-jump-mechanical", file.path);
+    } else {
+      btn.setAttribute("data-jump-path", file.path);
+      if (opts.jumpGroupId) btn.setAttribute("data-jump-group-target", opts.jumpGroupId);
+    }
+    if (opts.groupIds && opts.groupIds.length > 0) {
+      btn.setAttribute("data-file-groups", opts.groupIds.join(","));
+    }
+
+    const main = el("span", "tree-file-main");
+    main.appendChild(createStatusBadgeEl(file.status));
+    main.appendChild(el("span", "tree-file-name", base));
+    if (opts.hasFinding) {
+      const dot = el("span", "tree-finding-dot");
+      dot.title = "Has review finding";
+      dot.setAttribute("aria-label", "Has review finding");
+      main.appendChild(dot);
+    }
+
+    const right = el("span", "tree-file-right");
+    const stats = el("span", file.isBinary && file.additions === 0 && file.deletions === 0 ? "tree-file-stats muted" : "tree-file-stats");
+    if (file.isBinary && file.additions === 0 && file.deletions === 0) {
+      stats.textContent = "bin";
+    } else {
+      stats.append(el("span", "stat-add", "+" + String(file.additions)), el("span", "stat-del", "-" + String(file.deletions)));
+    }
+    const mark = el("span", "tree-reviewed-mark", "\\u2713");
+    mark.setAttribute("aria-hidden", "true");
+    right.append(stats, mark);
+
+    btn.append(main, right);
+    return btn;
+  }
+
+  const sidebarPanelCache = new Map();
+  function indexSidebarPanel(panel) {
+    const view = panel.getAttribute("data-sidebar-panel");
+    if (!view) return;
+    const buttons = Array.from(panel.querySelectorAll(".tree-file-btn")).map((btn) => ({
+      el: btn,
+      lower: btn.getAttribute("data-file-path-lower") || "",
+    }));
+    const dirs = Array.from(panel.querySelectorAll("details.tree-dir"))
+      .reverse()
+      .map((dir) => ({
+        el: dir,
+        buttons: Array.from(dir.querySelectorAll(".tree-file-btn")),
+      }));
+    sidebarPanelCache.set(view, { panel, buttons, dirs });
+  }
+
+  for (const panel of document.querySelectorAll("[data-sidebar-panel]")) {
+    if (!panel.hasAttribute("data-lazy-mount")) {
+      indexSidebarPanel(panel);
+    }
+  }
+
+  function mountSidebarGroupsIfNeeded() {
+    const panel = document.querySelector('[data-sidebar-panel="groups"][data-lazy-mount="sidebar-groups"]');
+    if (!panel) return;
+    const frag = document.createDocumentFragment();
+    if (sortedGroups.length === 0) {
+      const empty = el("div", "muted", "No topic groups.");
+      empty.style.padding = "4px 6px";
+      frag.appendChild(empty);
+    } else {
+      for (const group of sortedGroups) {
+        const dir = el("details", "tree-dir");
+        dir.setAttribute("data-sidebar-group", group.id);
+        dir.open = true;
+
+        const summary = el("summary", "tree-dir-summary");
+        const caret = el("span", "tree-caret");
+        caret.setAttribute("aria-hidden", "true");
+        const name = el("span", "tree-dir-name", "#" + String(group.order) + " " + group.title);
+        const mark = el("span", "tree-reviewed-mark", "\\u2713");
+        mark.setAttribute("aria-hidden", "true");
+        summary.append(caret, name, mark);
+
+        const children = el("div", "tree-children");
+        const seenPaths = new Set();
+        for (const ref of group.files) {
+          if (seenPaths.has(ref.path)) continue;
+          seenPaths.add(ref.path);
+          const file = fileByPath.get(ref.path);
+          if (!file) continue;
+          children.appendChild(
+            createSidebarFileBtnEl(file, {
+              groupIds: [group.id],
+              hasFinding: findingPaths.has(file.path),
+              jumpGroupId: group.id,
+            })
+          );
+        }
+        dir.append(summary, children);
+        frag.appendChild(dir);
+      }
+    }
+
+    if (mechanicalFiles.length > 0) {
+      const mechDir = el("details", "tree-dir tree-mechanical-dir");
+      const summary = el("summary", "tree-dir-summary");
+      const caret = el("span", "tree-caret");
+      caret.setAttribute("aria-hidden", "true");
+      summary.append(caret, el("span", "tree-dir-name", "Mechanical (" + String(mechanicalFiles.length) + ")"));
+      const children = el("div", "tree-children");
+      for (const file of mechanicalFiles) {
+        children.appendChild(
+          createSidebarFileBtnEl(file, {
+            groupIds: [],
+            hasFinding: findingPaths.has(file.path),
+            isMechanical: true,
+          })
+        );
+      }
+      mechDir.append(summary, children);
+      frag.appendChild(mechDir);
+    }
+
+    panel.replaceChildren(frag);
+    panel.removeAttribute("data-lazy-mount");
+    indexSidebarPanel(panel);
+    syncSidebarReviewed();
+  }
+
+  function syncSidebarReviewed() {
+    for (const btn of document.querySelectorAll(".tree-file-btn[data-file-groups]")) {
+      const raw = btn.getAttribute("data-file-groups") || "";
+      const gids = raw.split(",").filter(Boolean);
+      const allReviewed = gids.length > 0 && gids.every((gid) => Boolean(state.reviewedGroups[gid]));
+      btn.classList.toggle("is-reviewed", allReviewed);
+    }
+    for (const dir of document.querySelectorAll("[data-sidebar-group]")) {
+      const gid = dir.getAttribute("data-sidebar-group");
+      dir.classList.toggle("is-reviewed", Boolean(gid && state.reviewedGroups[gid]));
+    }
+  }
+
+  function applySidebarSearch() {
+    const query = (sidebarSearchInput ? sidebarSearchInput.value : "").trim().toLowerCase();
+    const cached = sidebarPanelCache.get(activeSidebarView);
+    let anyVisibleActive = false;
+
+    if (cached) {
+      for (const item of cached.buttons) {
+        const match = query.length === 0 || item.lower.includes(query);
+        item.el.classList.toggle("hidden-by-filter", !match);
+        if (match) anyVisibleActive = true;
+      }
+      for (const dir of cached.dirs) {
+        const anyVisible = dir.buttons.some((b) => !b.classList.contains("hidden-by-filter"));
+        dir.el.classList.toggle("hidden-by-filter", !anyVisible);
+        if (query.length > 0 && anyVisible) {
+          dir.el.open = true;
+        }
+      }
+    }
+
+    if (sidebarEmptyMsg) {
+      sidebarEmptyMsg.classList.toggle("hidden-by-filter", anyVisibleActive);
+    }
+  }
+
+  if (sidebarSearchInput) {
+    let sidebarSearchTimer = null;
+    sidebarSearchInput.addEventListener("input", () => {
+      clearTimeout(sidebarSearchTimer);
+      sidebarSearchTimer = setTimeout(applySidebarSearch, 120);
+    });
+  }
+
+  for (const btn of document.querySelectorAll("[data-sidebar-view]")) {
+    btn.addEventListener("click", () => {
+      activeSidebarView = btn.getAttribute("data-sidebar-view") || "tree";
+      if (activeSidebarView === "groups") {
+        mountSidebarGroupsIfNeeded();
+      }
+      for (const sib of document.querySelectorAll("[data-sidebar-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-sidebar-panel]")) {
+        const isTarget = panel.getAttribute("data-sidebar-panel") === activeSidebarView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applySidebarSearch();
+    });
+  }
+
+  function setActiveSidebarFile(path, isMechanical) {
+    for (const btn of document.querySelectorAll(".tree-file-btn")) {
+      const btnPath = btn.getAttribute(isMechanical ? "data-jump-mechanical" : "data-jump-path");
+      btn.classList.toggle("is-active-file", btnPath === path);
+    }
+  }
+
+  // Cross-tab jump helpers & delegated jump links
+  function flashTarget(targetEl) {
+    if (typeof targetEl.scrollIntoView === "function") {
+      targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    targetEl.classList.add("flash-target");
+    setTimeout(() => targetEl.classList.remove("flash-target"), 1600);
+  }
+
+  function findTargetDetails(path, groupId) {
+    const scope = groupId
+      ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupId) + '"]')
+      : null;
+    return (
+      (scope && scope.querySelector('details.file-block[data-file-section="' + CSS.escape(path) + '"]')) ||
+      document.querySelector('details.file-block[data-file-section="' + CSS.escape(path) + '"]')
+    );
+  }
+
+  function jumpToFileLine(path, side, lineNum, groupTarget) {
+    setActiveTab("diff");
+    setActiveSidebarFile(path, false);
+
+    let detailsEl = findTargetDetails(path, groupTarget);
+    if (!detailsEl) return;
+
+    const parentGroup = detailsEl.closest("section.topic-group");
+    if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
+    if (!detailsEl.open) detailsEl.open = true;
+
+    if (side && Number.isFinite(lineNum)) {
+      let row = ensureLineVisible(detailsEl, side, lineNum);
+      if (!row && groupTarget) {
+        const fallback = findTargetDetails(path, null);
+        if (fallback && fallback !== detailsEl) {
+          const fbGroup = fallback.closest("section.topic-group");
+          if (fbGroup) fbGroup.classList.remove("hidden-by-filter");
+          if (!fallback.open) fallback.open = true;
+          row = ensureLineVisible(fallback, side, lineNum);
+          if (row) detailsEl = fallback;
+        }
+      }
+      if (row) {
+        flashTarget(row);
+        return;
+      }
+    } else {
+      const record = fileRecordMap.get(detailsEl);
+      if (record && !record.mounted) mountFileRecord(record);
+    }
+
+    if (typeof detailsEl.scrollIntoView === "function") {
+      detailsEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    detailsEl.classList.add("flash-target");
+    setTimeout(() => detailsEl.classList.remove("flash-target"), 1600);
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const pathLink = target.closest("[data-jump-path]");
+    if (pathLink) {
+      const path = pathLink.getAttribute("data-jump-path");
+      if (!path) return;
+      const side = pathLink.getAttribute("data-jump-side");
+      const lineRaw = pathLink.getAttribute("data-jump-line");
+      const groupTarget = pathLink.getAttribute("data-jump-group-target");
+      event.preventDefault();
+      event.stopPropagation();
+      jumpToFileLine(path, side, lineRaw ? Number(lineRaw) : NaN, groupTarget);
+      return;
+    }
+
+    const mechLink = target.closest("[data-jump-mechanical]");
+    if (mechLink) {
+      const path = mechLink.getAttribute("data-jump-mechanical");
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveTab("diff");
+      setActiveSidebarFile(path, true);
+      const mechDetails = document.querySelector("#panel-diff .mechanical-details");
+      if (mechDetails) {
+        mechDetails.open = true;
+        const item = mechDetails.querySelector('li[data-mechanical-file="' + CSS.escape(path) + '"]');
+        if (item) {
+          flashTarget(item);
+        } else if (typeof mechDetails.scrollIntoView === "function") {
+          mechDetails.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    }
+  });
+
+  for (const node of document.querySelectorAll("[data-jump-group]")) {
+    const jumpToGroup = () => {
+      const gid = node.getAttribute("data-jump-group");
+      if (!gid) return;
+      setActiveTab("diff");
+      const groupEl = document.querySelector('section.topic-group[data-group-id="' + CSS.escape(gid) + '"]');
+      if (groupEl) {
+        groupEl.classList.remove("hidden-by-filter");
+        mountVisibleOpenFiles();
+        if (typeof groupEl.scrollIntoView === "function") {
+          groupEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        groupEl.classList.add("flash-target");
+        setTimeout(() => groupEl.classList.remove("flash-target"), 1600);
+      }
+    };
+    node.addEventListener("click", jumpToGroup);
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        jumpToGroup();
+      }
+    });
+  }
+
+  // Code Search inside Code Diff (scans packet lines in memory, even when collapsed/unmounted)
+  const codeSearchInput = document.getElementById("code-search-input");
+  const codeSearchStatus = document.getElementById("code-search-status");
+  const codeSearchPrev = document.getElementById("code-search-prev");
+  const codeSearchNext = document.getElementById("code-search-next");
+  const codeSearchToggleList = document.getElementById("code-search-toggle-list");
+  const codeSearchResultsEl = document.getElementById("code-search-results");
+
+  const searchableHunks = [];
+  for (const group of sortedGroups) {
+    for (const ref of group.files) {
+      const file = fileByPath.get(ref.path);
+      if (!file || file.contentOmitted) continue;
+      const hunks = ref.hunkIds
+        ? file.hunks.filter((h) => ref.hunkIds.includes(h.hunkId))
+        : file.hunks;
+      for (const hunk of hunks) {
+        searchableHunks.push({ groupId: group.id, filePath: file.path, hunk });
+      }
+    }
+  }
+
+  let searchKind = "all";
+  let searchMatches = [];
+  let searchTotalCount = 0;
+  let activeMatchIdx = -1;
+  let resultsListOpen = false;
+  let lastSearchSig = "";
+
+  function syncResultsVisibility() {
+    if (!codeSearchResultsEl || !codeSearchToggleList) return;
+    const hasMatches = searchMatches.length > 0;
+    codeSearchToggleList.classList.toggle("hidden-by-filter", !hasMatches);
+    codeSearchToggleList.setAttribute("aria-expanded", hasMatches && resultsListOpen ? "true" : "false");
+    codeSearchResultsEl.classList.toggle("hidden-by-filter", !(hasMatches && resultsListOpen));
+  }
+
+  function syncSearchStatus() {
+    if (!codeSearchStatus) return;
+    if (searchTotalCount === 0) {
+      const q = codeSearchInput ? codeSearchInput.value.trim() : "";
+      codeSearchStatus.textContent = q.length > 0 ? "0 matches" : "";
+      return;
+    }
+    const posPrefix = activeMatchIdx >= 0 ? String(activeMatchIdx + 1) + " / " : "";
+    const shownCount = String(searchMatches.length);
+    if (searchTotalCount > searchMatches.length) {
+      codeSearchStatus.textContent = posPrefix + shownCount + " (" + String(searchTotalCount) + " total)";
+    } else {
+      codeSearchStatus.textContent = posPrefix + shownCount + (activeMatchIdx >= 0 ? "" : searchMatches.length === 1 ? " match" : " matches");
+    }
+  }
+
+  function createSnippetEl(content, matchStart, matchLen) {
+    const span = el("span", "code-search-snippet");
+    const winStart = Math.max(0, matchStart - 28);
+    const winEnd = Math.min(content.length, matchStart + matchLen + 60);
+    const prefix = (winStart > 0 ? "..." : "") + content.slice(winStart, matchStart);
+    const hit = content.slice(matchStart, matchStart + matchLen);
+    const suffix = content.slice(matchStart + matchLen, winEnd) + (winEnd < content.length ? "..." : "");
+    if (prefix) span.appendChild(document.createTextNode(prefix));
+    span.appendChild(el("mark", "", hit));
+    if (suffix) span.appendChild(document.createTextNode(suffix));
+    return span;
+  }
+
+  function renderSearchResults() {
+    if (!codeSearchResultsEl) return;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < searchMatches.length; i += 1) {
+      const m = searchMatches[i];
+      const item = el("button", i === activeMatchIdx ? "code-search-item is-active" : "code-search-item");
+      item.type = "button";
+      item.setAttribute("data-search-index", String(i));
+
+      const kindTag = el(
+        "span",
+        m.kind === "add" ? "stat-add" : m.kind === "delete" ? "stat-del" : "muted",
+        m.kind === "add" ? "+" : m.kind === "delete" ? "-" : " "
+      );
+      const loc = el("span", "code-search-loc", m.filePath + ":" + m.side + ":" + String(m.line));
+      item.append(kindTag, loc, createSnippetEl(m.content, m.matchStart, m.matchLen));
+      frag.appendChild(item);
+    }
+    codeSearchResultsEl.replaceChildren(frag);
+  }
+
+  function jumpToSearchMatch(index) {
+    if (searchMatches.length === 0) return;
+    activeMatchIdx = ((index % searchMatches.length) + searchMatches.length) % searchMatches.length;
+    syncSearchStatus();
+    if (codeSearchResultsEl) {
+      for (const item of codeSearchResultsEl.querySelectorAll(".code-search-item")) {
+        const idx = Number(item.getAttribute("data-search-index"));
+        const isCurr = idx === activeMatchIdx;
+        item.classList.toggle("is-active", isCurr);
+        if (isCurr && typeof item.scrollIntoView === "function") {
+          item.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }
+    const m = searchMatches[activeMatchIdx];
+    jumpToFileLine(m.filePath, m.side, m.line, m.groupId);
+  }
+
+  function runCodeSearch() {
+    const raw = codeSearchInput ? codeSearchInput.value.trim() : "";
+    lastSearchSig = raw + "\\0" + searchKind;
+    searchMatches = [];
+    searchTotalCount = 0;
+    activeMatchIdx = -1;
+
+    if (raw.length === 0) {
+      resultsListOpen = false;
+      if (codeSearchPrev) codeSearchPrev.disabled = true;
+      if (codeSearchNext) codeSearchNext.disabled = true;
+      if (codeSearchResultsEl) codeSearchResultsEl.replaceChildren();
+      syncSearchStatus();
+      syncResultsVisibility();
+      return;
+    }
+
+    const q = raw.toLowerCase();
+    const qLen = q.length;
+    for (const entry of searchableHunks) {
+      for (const line of entry.hunk.lines) {
+        if (searchKind === "add" && line.kind !== "add") continue;
+        if (searchKind === "delete" && line.kind !== "delete") continue;
+        const idx = line.content.toLowerCase().indexOf(q);
+        if (idx === -1) continue;
+        searchTotalCount += 1;
+        if (searchMatches.length < MAX_SEARCH_RESULTS) {
+          searchMatches.push({
+            groupId: entry.groupId,
+            filePath: entry.filePath,
+            side: line.newLine !== null ? "new" : "old",
+            line: line.newLine !== null ? line.newLine : line.oldLine,
+            kind: line.kind,
+            content: line.content,
+            matchStart: idx,
+            matchLen: qLen,
+          });
+        }
+      }
+    }
+
+    const hasMatches = searchMatches.length > 0;
+    if (codeSearchPrev) codeSearchPrev.disabled = !hasMatches;
+    if (codeSearchNext) codeSearchNext.disabled = !hasMatches;
+    resultsListOpen = hasMatches;
+    renderSearchResults();
+    syncSearchStatus();
+    syncResultsVisibility();
+  }
+
+  if (codeSearchInput) {
+    let codeSearchTimer = null;
+    codeSearchInput.addEventListener("input", () => {
+      clearTimeout(codeSearchTimer);
+      codeSearchTimer = setTimeout(runCodeSearch, 180);
+    });
+    codeSearchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        clearTimeout(codeSearchTimer);
+        const curSig = codeSearchInput.value.trim() + "\\0" + searchKind;
+        if (curSig !== lastSearchSig) {
+          runCodeSearch();
+        }
+        if (searchMatches.length > 0) {
+          const delta = event.shiftKey ? -1 : 1;
+          const nextIdx = activeMatchIdx < 0 ? (event.shiftKey ? searchMatches.length - 1 : 0) : activeMatchIdx + delta;
+          jumpToSearchMatch(nextIdx);
+        }
+      } else if (event.key === "Escape") {
+        resultsListOpen = false;
+        syncResultsVisibility();
+        codeSearchInput.blur();
+      }
+    });
+  }
+
+  for (const btn of document.querySelectorAll(".code-search-kind-btn")) {
+    btn.addEventListener("click", () => {
+      searchKind = btn.getAttribute("data-code-search-kind") || "all";
+      for (const sib of document.querySelectorAll(".code-search-kind-btn")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      runCodeSearch();
+    });
+  }
+
+  if (codeSearchPrev) {
+    codeSearchPrev.addEventListener("click", () => {
+      jumpToSearchMatch(activeMatchIdx <= 0 ? searchMatches.length - 1 : activeMatchIdx - 1);
+    });
+  }
+  if (codeSearchNext) {
+    codeSearchNext.addEventListener("click", () => {
+      jumpToSearchMatch(activeMatchIdx < 0 ? 0 : activeMatchIdx + 1);
+    });
+  }
+  if (codeSearchToggleList) {
+    codeSearchToggleList.addEventListener("click", () => {
+      resultsListOpen = !resultsListOpen;
+      syncResultsVisibility();
+    });
+  }
+  if (codeSearchResultsEl) {
+    codeSearchResultsEl.addEventListener("click", (event) => {
+      const item = event.target instanceof Element ? event.target.closest(".code-search-item") : null;
+      if (!item) return;
+      const idx = Number(item.getAttribute("data-search-index"));
+      if (Number.isFinite(idx)) jumpToSearchMatch(idx);
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      setActiveTab("diff");
+      if (codeSearchInput) {
+        codeSearchInput.focus();
+        codeSearchInput.select();
+      }
+    }
+  });
 
   // Feedback Dialog
   const dialog = document.getElementById("feedback-dialog");
@@ -22445,6 +23705,8 @@ var CLIENT_SCRIPT = `
 `;
 
 // src/render/file-summary.ts
+var BRIEF_FILES_COMPACT_THRESHOLD = 50;
+var BRIEF_FILES_PAGE_SIZE = 100;
 var FILE_STATUS_ORDER = [
   "added",
   "modified",
@@ -22703,6 +23965,7 @@ function renderChangedFilesSection(packet, sortedGroups, review) {
   }
   const index = buildFileMetadataIndex(packet, sortedGroups, review);
   const counts = countFileStatuses(packet.files);
+  const isLazy = packet.files.length > BRIEF_FILES_COMPACT_THRESHOLD;
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile).sort((a, b) => compareStrings(a.path, b.path));
   const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f)).sort((a, b) => compareStrings(a.path, b.path));
   const filterChips = [
@@ -22711,16 +23974,18 @@ function renderChangedFilesSection(packet, sortedGroups, review) {
       (status) => `<button type="button" class="status-chip" data-status-filter="${status}" aria-pressed="false">${renderStatusBadge(status)} <span>${status}</span> <span class="status-chip-count">${counts[status]}</span></button>`
     )
   ].join("\n    ");
-  const pathRowsHtml = nonMechanicalFiles.length > 0 ? `<div class="changed-files-list">
-    ${nonMechanicalFiles.map(
+  const initialPathFiles = isLazy ? nonMechanicalFiles.slice(0, BRIEF_FILES_PAGE_SIZE) : nonMechanicalFiles;
+  const pathRowsHtml = initialPathFiles.length > 0 ? `<div class="changed-files-list">
+    ${initialPathFiles.map(
     (file2) => renderChangedFileRow(file2, {
       groups: index.groupsByPath.get(file2.path),
       notes: index.notesByPath.get(file2.path),
       hasFinding: index.findingPaths.has(file2.path)
     })
   ).join("\n    ")}
-  </div>` : `<div class="muted">No non-mechanical files changed.</div>`;
-  const groupsHtml = sortedGroups.length > 0 ? sortedGroups.map((group) => {
+  </div>${isLazy ? `
+  <div class="files-load-more" data-brief-more="path"></div>` : ""}` : `<div class="muted">No non-mechanical files changed.</div>`;
+  const groupsHtml = isLazy ? "" : sortedGroups.length > 0 ? sortedGroups.map((group) => {
     const seenPaths = /* @__PURE__ */ new Set();
     const groupFiles = [];
     const notesByFile = /* @__PURE__ */ new Map();
@@ -22773,7 +24038,10 @@ function renderChangedFilesSection(packet, sortedGroups, review) {
   ).join("\n      ")}
     </div>
   </details>` : "";
-  return `<section id="sec-files" class="doc-section">
+  const lazySectionAttr = isLazy ? ` data-brief-files-lazy="true"` : "";
+  const panelScrollClass = isLazy ? " is-scrollable-files" : "";
+  const groupsLazyAttr = isLazy ? ` data-lazy-mount="brief-groups"` : "";
+  return `<section id="sec-files" class="doc-section"${lazySectionAttr}>
   <div class="section-title-bar">
     <div class="section-title-left">
       <h2 class="doc-h2">Changed Files</h2>
@@ -22787,10 +24055,10 @@ function renderChangedFilesSection(packet, sortedGroups, review) {
   <div class="status-filter-bar" role="group" aria-label="Filter changed files by status">
     ${filterChips}
   </div>
-  <div class="changed-files-panel" data-files-view-panel="path">
+  <div class="changed-files-panel${panelScrollClass}" data-files-view-panel="path">
     ${pathRowsHtml}
   </div>
-  <div class="changed-files-panel hidden-by-filter" data-files-view-panel="groups">
+  <div class="changed-files-panel hidden-by-filter${panelScrollClass}" data-files-view-panel="groups"${groupsLazyAttr}>
     ${groupsHtml}
   </div>
   <div id="brief-files-empty" class="muted hidden-by-filter">No files match the selected status filter.</div>
@@ -22870,7 +24138,8 @@ function renderDiffFileSidebar(packet, sortedGroups, review) {
   ).join("\n    ")}
   </div>
 </details>` : "";
-  const groupsPanelHtml = sortedGroups.map((group) => {
+  const isLazySidebar = packet.files.length > BRIEF_FILES_COMPACT_THRESHOLD;
+  const groupsPanelHtml = isLazySidebar ? "" : sortedGroups.map((group) => {
     const seenPaths = /* @__PURE__ */ new Set();
     const buttons = [];
     for (const ref of group.files) {
@@ -22901,6 +24170,8 @@ function renderDiffFileSidebar(packet, sortedGroups, review) {
   </div>
 </details>`;
   }).join("\n");
+  const groupsPanelBody = isLazySidebar ? "" : `${groupsPanelHtml.length > 0 ? groupsPanelHtml : `<div class="muted" style="padding:4px 6px;">No topic groups.</div>`}
+      ${mechanicalDirHtml}`;
   return `<aside id="diff-file-sidebar" class="diff-sidebar" aria-label="Changed files navigation">
   <div class="sidebar-head">
     <div class="sidebar-title-row">
@@ -22918,9 +24189,8 @@ function renderDiffFileSidebar(packet, sortedGroups, review) {
       ${treeContent}
       ${mechanicalDirHtml}
     </div>
-    <div data-sidebar-panel="groups" class="hidden-by-filter">
-      ${groupsPanelHtml.length > 0 ? groupsPanelHtml : `<div class="muted" style="padding:4px 6px;">No topic groups.</div>`}
-      ${mechanicalDirHtml}
+    <div data-sidebar-panel="groups" class="hidden-by-filter"${isLazySidebar ? ` data-lazy-mount="sidebar-groups"` : ""}>
+      ${groupsPanelBody}
     </div>
     <div id="sidebar-empty-msg" class="sidebar-empty hidden-by-filter">No matching files.</div>
   </div>
@@ -23725,6 +24995,7 @@ code {
   border-radius: 10px;
   overflow: hidden;
   transition: box-shadow 0.2s ease;
+  contain: layout style;
 }
 
 .topic-group.flash-target {
@@ -23848,6 +25119,7 @@ details.file-block[open] > summary .file-chevron {
 
 .diff-scroll {
   overflow-x: auto;
+  contain: layout style;
 }
 
 .diff-table {
@@ -24640,17 +25912,205 @@ dialog::backdrop {
     max-height: 320px;
   }
 }
+
+/* Bundle error banner */
+.bundle-error-banner {
+  margin: 16px auto;
+  max-width: 920px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.file-header-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.file-diff-mount[data-render-state="idle"] {
+  min-height: 0;
+}
+
+/* Code Diff Search Bar & Results */
+.code-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.code-search-input {
+  flex: 1 1 240px;
+  min-width: 180px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.code-search-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.code-search-status {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  min-width: 72px;
+}
+
+.code-search-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.code-search-results {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  display: grid;
+}
+
+.code-search-item {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 6px 12px;
+  display: grid;
+  grid-template-columns: 14px minmax(160px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-search-item:first-child {
+  border-top: none;
+}
+
+.code-search-item:hover {
+  background: var(--surface-subtle);
+}
+
+.code-search-item.is-active {
+  background: var(--accent-soft);
+}
+
+.code-search-loc {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+}
+
+.code-search-snippet {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-search-snippet mark {
+  background: var(--highlight);
+  color: var(--text);
+  padding: 0 2px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+
+/* Progressive Hunk Gap Rows */
+.diff-gap-row td {
+  padding: 0;
+  background: var(--surface-subtle);
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+}
+
+.diff-gap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+.diff-gap-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Scrollable & Paginated Brief Changed Files */
+.changed-files-panel.is-scrollable-files {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 8px;
+}
+
+.changed-files-panel.is-scrollable-files[data-files-view-panel="path"] {
+  padding: 0;
+}
+
+.changed-files-panel.is-scrollable-files[data-files-view-panel="path"] > .changed-files-list {
+  border: none;
+  border-radius: 0;
+}
+
+.files-load-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+
+.files-load-more:empty {
+  display: none;
+}
 `;
 
 // src/render/html-renderer.ts
+var LARGE_DIFF_FILE_THRESHOLD = 30;
+var LARGE_DIFF_LINE_THRESHOLD = 2e3;
 var RISK_RANK = {
   high: 0,
   medium: 1,
   low: 2
 };
-function anchorKey(path, side, line) {
-  return `${path}\0${side}\0${line}`;
-}
 function renderEvidenceLinks(evidence, fileIdByPath) {
   if (evidence.length === 0) {
     return "";
@@ -24697,95 +26157,6 @@ function verdictPillInfo(review) {
     label: "ready"
   };
 }
-function formatLineSpan(line, endLine) {
-  return endLine !== void 0 && endLine > line ? `L${line}\u2013L${endLine}` : `L${line}`;
-}
-function renderAuthorAnnotationCard(a) {
-  const span = formatLineSpan(a.line, a.endLine);
-  return `<div class="ai-comment" data-author-role="author" data-kind="${escapeHtml(a.kind)}">
-  <div class="ai-comment-head">
-    <div class="ai-comment-meta">
-      <strong>Author \xB7 ${escapeHtml(a.kind)}</strong>
-      <span>${escapeHtml(a.side)}:${escapeHtml(span)}</span>
-    </div>
-  </div>
-  <div class="ai-comment-body">${escapeHtml(a.body)}</div>
-</div>`;
-}
-function renderReviewerCommentCard(c) {
-  const span = formatLineSpan(c.line, c.endLine);
-  const tagClass = c.kind === "contradiction" || c.kind === "drift" ? "quiet-tag tag-danger" : c.kind === "risk" || c.kind === "question" ? "quiet-tag tag-warn" : "quiet-tag";
-  return `<div class="ai-comment" data-author-role="reviewer" data-kind="${escapeHtml(c.kind)}" data-comment-id="${escapeHtml(c.id)}">
-  <div class="ai-comment-head">
-    <div class="ai-comment-meta">
-      <span class="${tagClass}">Reviewer \xB7 ${escapeHtml(c.kind)}</span>
-      <span>${escapeHtml(c.side)}:${escapeHtml(span)}</span>
-    </div>
-    <div class="triage-group">
-      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="fix" aria-pressed="false">Fix</button>
-      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
-    </div>
-  </div>
-  <div class="ai-comment-body">${escapeHtml(c.body)}</div>
-</div>`;
-}
-function collectAnchoredItems(filePath, line, itemMap) {
-  const result = [];
-  if (line.oldLine !== null) {
-    const oldMatches = itemMap.get(anchorKey(filePath, "old", line.oldLine));
-    if (oldMatches !== void 0) {
-      result.push(...oldMatches);
-    }
-  }
-  if (line.newLine !== null) {
-    const newMatches = itemMap.get(anchorKey(filePath, "new", line.newLine));
-    if (newMatches !== void 0) {
-      result.push(...newMatches);
-    }
-  }
-  return result;
-}
-function renderDiffLineRow(file2, line, annotationMap, commentMap) {
-  const prefix = line.kind === "add" ? "+" : line.kind === "delete" ? "-" : " ";
-  const primarySide = line.newLine !== null ? "new" : "old";
-  const primaryNum = line.newLine ?? line.oldLine;
-  const rowId = `line-${file2.fileId}-${primarySide}-${primaryNum}`;
-  const oldAttr = line.oldLine !== null ? ` data-old-line="${line.oldLine}"` : "";
-  const newAttr = line.newLine !== null ? ` data-new-line="${line.newLine}"` : "";
-  const contextOldId = line.kind === "context" ? ` id="${escapeHtml(`line-${file2.fileId}-old-${line.oldLine}`)}"` : "";
-  const row = `<tr id="${escapeHtml(rowId)}" class="diff-row kind-${line.kind}" data-file-id="${escapeHtml(file2.fileId)}" data-file-path="${escapeHtml(file2.path)}"${oldAttr}${newAttr} data-line-text="${escapeHtml(line.content)}">
-  <td class="diff-act"><button type="button" class="line-note-trigger" title="Add line note" aria-label="Add note on line ${primaryNum}">+</button></td>
-  <td${contextOldId} class="diff-num">${line.oldLine !== null ? line.oldLine : ""}</td>
-  <td class="diff-num">${line.newLine !== null ? line.newLine : ""}</td>
-  <td class="diff-code">${escapeHtml(prefix + line.content)}</td>
-</tr>`;
-  const matchedAnnotations = collectAnchoredItems(
-    file2.path,
-    line,
-    annotationMap
-  );
-  const matchedComments = collectAnchoredItems(file2.path, line, commentMap);
-  if (matchedAnnotations.length === 0 && matchedComments.length === 0) {
-    return row;
-  }
-  const stack = [
-    ...matchedAnnotations.map(renderAuthorAnnotationCard),
-    ...matchedComments.map(renderReviewerCommentCard)
-  ].join("\n");
-  return `${row}
-<tr class="comment-thread-row" data-ai-thread="true"><td colspan="4"><div class="thread-stack">${stack}</div></td></tr>`;
-}
-function renderHunk(file2, hunk, annotationMap, commentMap) {
-  const rows = hunk.lines.map((line) => renderDiffLineRow(file2, line, annotationMap, commentMap)).join("\n");
-  return `<div class="hunk-header">${escapeHtml(hunk.hunkId)} \xB7 ${escapeHtml(hunk.header)}</div>
-<div class="diff-scroll">
-  <table class="diff-table">
-    <tbody>
-      ${rows}
-    </tbody>
-  </table>
-</div>`;
-}
 function selectFileHunks(file2, hunkIds) {
   if (hunkIds === void 0) {
     return file2.hunks;
@@ -24793,20 +26164,75 @@ function selectFileHunks(file2, hunkIds) {
   const wanted = new Set(hunkIds);
   return file2.hunks.filter((h) => wanted.has(h.hunkId));
 }
-function renderGroupFile(groupId, file2, hunkIds, note, annotationMap, commentMap, seenFileIds) {
+function countAnchoredItemsInHunks(items, hunks, hunkIds) {
+  if (items === void 0 || items.length === 0) {
+    return 0;
+  }
+  if (hunkIds === void 0) {
+    return items.length;
+  }
+  const lineKeys = /* @__PURE__ */ new Set();
+  for (const h of hunks) {
+    for (const line of h.lines) {
+      if (line.oldLine !== null) {
+        lineKeys.add(`old:${line.oldLine}`);
+      }
+      if (line.newLine !== null) {
+        lineKeys.add(`new:${line.newLine}`);
+      }
+    }
+  }
+  let count = 0;
+  for (const item of items) {
+    if (lineKeys.has(`${item.side}:${item.line}`)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+function renderGroupFile(groupId, file2, hunkIds, note, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff) {
   const pathLabel = file2.oldPath !== null ? `${file2.oldPath} \u2192 ${file2.path}` : file2.path;
   const hunksToRender = selectFileHunks(file2, hunkIds);
-  const body = file2.contentOmitted ? `<div class="empty-note">Diff content omitted (${escapeHtml(file2.categoryReason)}).</div>` : hunksToRender.length === 0 ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>` : hunksToRender.map((hunk) => renderHunk(file2, hunk, annotationMap, commentMap)).join("\n");
+  const fileLineCount = hunksToRender.reduce(
+    (sum, h) => sum + h.lines.length,
+    0
+  );
+  const body = file2.contentOmitted ? `<div class="empty-note">Diff content omitted (${escapeHtml(file2.categoryReason)}).</div>` : hunksToRender.length === 0 ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>` : `<div class="file-diff-mount" data-render-state="idle"></div>`;
   const noteBanner = note !== void 0 && note.trim().length > 0 ? `<div class="file-note"><strong>Author Note:</strong> ${escapeHtml(note)}</div>` : "";
+  const authorCount = countAnchoredItemsInHunks(
+    annotationsByPath.get(file2.path),
+    hunksToRender,
+    hunkIds
+  );
+  const reviewerCount = countAnchoredItemsInHunks(
+    commentsByPath.get(file2.path),
+    hunksToRender,
+    hunkIds
+  );
+  const badgeParts = [];
+  if (authorCount > 0) {
+    badgeParts.push(
+      `<span class="quiet-tag tag-accent">${authorCount} note${authorCount === 1 ? "" : "s"}</span>`
+    );
+  }
+  if (reviewerCount > 0) {
+    badgeParts.push(
+      `<span class="quiet-tag tag-warn">${reviewerCount} review</span>`
+    );
+  }
+  const headerBadges = badgeParts.length > 0 ? `<span class="file-header-badges">${badgeParts.join("")}</span>` : "";
   const fileIdAttr = seenFileIds.has(file2.fileId) ? "" : `id="file-${escapeHtml(file2.fileId)}" `;
   seenFileIds.add(file2.fileId);
-  return `<details ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file2.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file2.path}`)}" open>
+  const hunkIdsAttr = hunkIds !== void 0 ? ` data-hunk-ids="${escapeHtml(hunkIds.join(","))}"` : "";
+  const openAttr = isLargeDiff ? "" : " open";
+  return `<details ${fileIdAttr}class="file-block" data-group-id="${escapeHtml(groupId)}" data-file-id="${escapeHtml(file2.fileId)}" data-file-section="${escapeHtml(file2.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file2.path}`)}"${hunkIdsAttr} data-line-count="${fileLineCount}"${openAttr}>
   <summary class="file-header">
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       ${renderStatusBadge(file2.status)}
       <strong>${escapeHtml(pathLabel)}</strong>
       <span class="muted">${escapeHtml(file2.status)}</span>
+      ${headerBadges}
     </div>
     ${renderFileStats(file2)}
   </summary>
@@ -24814,7 +26240,7 @@ function renderGroupFile(groupId, file2, hunkIds, note, annotationMap, commentMa
   ${body}
 </details>`;
 }
-function renderTopicGroup(group, groupRisk, hasFinding, fileByPath, annotationMap, commentMap, seenFileIds) {
+function renderTopicGroup(group, groupRisk, hasFinding, hasReviewerComment, hasAuthorAnnotation, fileByPath, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff) {
   const filesHtml = group.files.map((ref) => {
     const file2 = fileByPath.get(ref.path);
     if (file2 === void 0) {
@@ -24825,13 +26251,14 @@ function renderTopicGroup(group, groupRisk, hasFinding, fileByPath, annotationMa
       file2,
       ref.hunkIds,
       ref.note,
-      annotationMap,
-      commentMap,
-      seenFileIds
+      annotationsByPath,
+      commentsByPath,
+      seenFileIds,
+      isLargeDiff
     );
   }).join("\n");
   const riskBadge = groupRisk === void 0 ? "" : groupRisk === "low" ? `<span class="muted">low risk</span>` : `<span class="quiet-tag ${severityTagClass(groupRisk)}"><span class="status-dot ${groupRisk === "high" ? "status-dot-danger" : "status-dot-warn"}"></span>${escapeHtml(groupRisk)} risk</span>`;
-  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}">
+  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}" data-has-reviewer-comment="${hasReviewerComment ? "true" : "false"}" data-has-author-annotation="${hasAuthorAnnotation ? "true" : "false"}">
   <div class="group-head">
     <div class="group-head-main">
       <span class="group-num">#${group.order}</span>
@@ -24930,21 +26357,15 @@ function buildIndexMap(items, keyFn) {
   }
   return map2;
 }
-function renderHtmlReport(packet, brief, briefHash, review) {
+function renderHtmlReport(packet, brief, briefHash, review, options) {
   const fileByPath = /* @__PURE__ */ new Map();
   const fileIdByPath = /* @__PURE__ */ new Map();
   for (const file2 of packet.files) {
     fileByPath.set(file2.path, file2);
     fileIdByPath.set(file2.path, file2.fileId);
   }
-  const annotationMap = buildIndexMap(
-    brief.annotations,
-    (a) => anchorKey(a.path, a.side, a.line)
-  );
-  const commentMap = buildIndexMap(
-    review?.comments ?? [],
-    (c) => anchorKey(c.path, c.side, c.line)
-  );
+  const annotationsByPath = buildIndexMap(brief.annotations, (a) => a.path);
+  const commentsByPath = buildIndexMap(review?.comments ?? [], (c) => c.path);
   const judgmentByIntent = /* @__PURE__ */ new Map();
   for (const j of review?.intentJudgments ?? []) {
     judgmentByIntent.set(j.intentId, j);
@@ -24954,9 +26375,17 @@ function renderHtmlReport(packet, brief, briefHash, review) {
     groupRiskById.set(gr.groupId, gr.risk);
   }
   const commentPaths = new Set((review?.comments ?? []).map((c) => c.path));
+  const annotationPaths = new Set(brief.annotations.map((a) => a.path));
   const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
   const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f));
+  let totalDiffLines = 0;
+  for (const file2 of nonMechanicalFiles) {
+    for (const hunk of file2.hunks) {
+      totalDiffLines += hunk.lines.length;
+    }
+  }
+  const isLargeDiff = nonMechanicalFiles.length > LARGE_DIFF_FILE_THRESHOLD || totalDiffLines > LARGE_DIFF_LINE_THRESHOLD;
   const pill = verdictPillInfo(review);
   const workingTreeBadge = packet.includeWorkingTree ? `<span class="quiet-tag tag-accent">+working-tree</span>` : "";
   const changeMapSvg = renderChangeMapSvg(
@@ -25052,18 +26481,24 @@ function renderHtmlReport(packet, brief, briefHash, review) {
   const seenFileIds = /* @__PURE__ */ new Set();
   const groupsHtml = sortedGroups.length > 0 ? sortedGroups.map((g) => {
     const gRisk = groupRiskById.get(g.id);
-    const hasComment = g.files.some(
+    const hasReviewerComment = g.files.some(
       (ref) => commentPaths.has(ref.path)
     );
-    const hasFinding = gRisk === "high" || gRisk === "medium" || hasComment;
+    const hasAuthorAnnotation = g.files.some(
+      (ref) => annotationPaths.has(ref.path)
+    );
+    const hasFinding = gRisk === "high" || gRisk === "medium" || hasReviewerComment;
     return renderTopicGroup(
       g,
       gRisk,
       hasFinding,
+      hasReviewerComment,
+      hasAuthorAnnotation,
       fileByPath,
-      annotationMap,
-      commentMap,
-      seenFileIds
+      annotationsByPath,
+      commentsByPath,
+      seenFileIds,
+      isLargeDiff
     );
   }).join("\n") : `<section class="topic-group"><div class="empty-note">No non-mechanical changes to review.</div></section>`;
   const mechanicalSection = mechanicalFiles.length > 0 ? `<details class="mechanical-details">
@@ -25206,7 +26641,7 @@ function renderHtmlReport(packet, brief, briefHash, review) {
     </article>
   </main>
 
-  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
+  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff" data-large-diff="${isLargeDiff ? "true" : "false"}">
     <div class="diff-toolbar">
       <div class="toolbar-group">
         <button id="toggle-sidebar-btn" type="button" class="btn btn-sm" aria-expanded="true" aria-controls="diff-file-sidebar">Hide Files</button>
@@ -25221,9 +26656,25 @@ function renderHtmlReport(packet, brief, briefHash, review) {
       </div>
       <div class="toolbar-group">
         <label class="review-checkbox-label"><input type="checkbox" id="hide-reviewed-checkbox"> Hide Reviewed</label>
-        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">Collapse All</button>
+        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">${isLargeDiff ? "Expand All" : "Collapse All"}</button>
       </div>
     </div>
+
+    <div class="code-search-bar" role="search" aria-label="Search diff code">
+      <input id="code-search-input" type="search" class="code-search-input" placeholder="Search code in diff... (Cmd/Ctrl+K)" aria-label="Search code in diff">
+      <div class="code-search-scope" role="group" aria-label="Line change filter">
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="add" aria-pressed="false">+ Added</button>
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="delete" aria-pressed="false">- Deleted</button>
+      </div>
+      <span id="code-search-status" class="code-search-status" role="status"></span>
+      <div class="code-search-nav">
+        <button id="code-search-prev" type="button" class="btn btn-sm" disabled>Prev</button>
+        <button id="code-search-next" type="button" class="btn btn-sm" disabled>Next</button>
+        <button id="code-search-toggle-list" type="button" class="btn btn-sm hidden-by-filter" aria-expanded="false">Results</button>
+      </div>
+    </div>
+    <div id="code-search-results" class="code-search-results hidden-by-filter" role="region" aria-label="Code search matches"></div>
 
     <div id="diff-layout" class="diff-layout">
       ${diffSidebarHtml}
@@ -25254,7 +26705,7 @@ function renderHtmlReport(packet, brief, briefHash, review) {
     </div>
   </dialog>
 
-  <script id="intent-diff-bundle" type="application/json">${serializeJsonForScript(bundlePayload)}</script>
+  ${encodeBundleScriptTag(bundlePayload, options?.bundleGzipThresholdBytes)}
   <script>${CLIENT_SCRIPT}</script>
 </body>
 </html>

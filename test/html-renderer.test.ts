@@ -208,31 +208,24 @@ describe("renderHtmlReport", () => {
   });
 
   it("renders post-review merged HTML with Author+Reviewer inline thread, rubric, Fix/Dismiss, and valid bundle roundtrip", () => {
-    const { packet, brief, briefHash, review } = buildTestFixtures();
+    const { xssPayload, packet, brief, briefHash, review } =
+      buildTestFixtures();
     const html = renderHtmlReport(packet, brief, briefHash, review);
 
     assert.ok(html.includes('id="sec-actions"'));
     assert.ok(html.includes("6-Aspect Rubric: 1 concern · 5 pass"));
     assert.ok(html.includes('data-triage-type="risk" data-triage-id="R1"'));
-    assert.ok(html.includes('data-triage-type="comment" data-triage-id="RC1"'));
+    assert.ok(html.includes('data-large-diff="false"'));
+    assert.ok(
+      html.includes('class="file-diff-mount" data-render-state="idle"'),
+    );
+    assert.ok(html.includes("1 note"));
+    assert.ok(html.includes("1 review"));
+    assert.equal(html.includes('<tr id="line-'), false);
 
     const g1Pos = html.indexOf("First Reading Group");
     const g2Pos = html.indexOf("Second Reading Group");
     assert.ok(g1Pos !== -1 && g2Pos !== -1 && g1Pos < g2Pos);
-
-    const targetLinePos = html.indexOf('id="line-F3-new-2"');
-    const authorPos = html.indexOf("Author explains &lt;/script&gt;");
-    const reviewerPos = html.indexOf("Reviewer flags &lt;/script&gt;");
-    const nextLinePos = html.indexOf('id="line-F3-new-3"');
-    assert.ok(
-      targetLinePos !== -1 &&
-        authorPos !== -1 &&
-        reviewerPos !== -1 &&
-        nextLinePos !== -1 &&
-        targetLinePos < authorPos &&
-        authorPos < reviewerPos &&
-        reviewerPos < nextLinePos,
-    );
 
     assert.ok(html.includes('<details class="mechanical-details">'));
     assert.ok(html.includes("package-lock.json"));
@@ -240,6 +233,14 @@ describe("renderHtmlReport", () => {
     const bundle = extractBundleFromHtml(html);
     assert.equal(bundle.review?.verdict, "needs-attention");
     assert.equal(bundle.review?.risks[0]?.id, "R1");
+    assert.equal(
+      bundle.brief.annotations[0]?.body,
+      `Author explains ${xssPayload}`,
+    );
+    assert.equal(
+      bundle.review?.comments[0]?.body,
+      `Reviewer flags ${xssPayload}`,
+    );
   });
 
   it("handles 0 groups, multi-row 4+ group Change Map, and noDecisionsReason cleanly", () => {
@@ -499,4 +500,824 @@ describe("renderHtmlReport", () => {
       false,
     );
   });
+
+  it("mounts inline Author/Reviewer threads via CLIENT_SCRIPT, supports gzip-base64 decompression, lazy chunking, and code search", async () => {
+    const { packet, brief, briefHash, review } = buildTestFixtures();
+    const postHtml = renderHtmlReport(packet, brief, briefHash, review);
+    const smallDom = await runClientScriptOnHtml(postHtml);
+
+    // Switch to Code Diff tab so small-diff open files mount cleanly
+    smallDom.getElementById("tab-btn-diff")?.click();
+    const diffMainText =
+      smallDom.getElementById("panel-diff")?.serialize() ?? "";
+    const line2Pos = diffMainText.indexOf('id="line-F3-new-2"');
+    const authorPos = diffMainText.indexOf("Author explains </script>");
+    const reviewerPos = diffMainText.indexOf("Reviewer flags </script>");
+    const line3Pos = diffMainText.indexOf('id="line-F3-new-3"');
+    assert.ok(
+      line2Pos !== -1 &&
+        authorPos !== -1 &&
+        reviewerPos !== -1 &&
+        line3Pos !== -1 &&
+        line2Pos < authorPos &&
+        authorPos < reviewerPos &&
+        reviewerPos < line3Pos,
+    );
+
+    // Large diff fixture: 120 non-mechanical files + 1,200-line file + forced gzip-base64
+    const diffChunks: string[] = [];
+    const groupFiles: Array<{ path: string; note?: string }> = [];
+    for (let i = 0; i < 119; i += 1) {
+      const path = `src/mod-${String(i).padStart(3, "0")}.ts`;
+      diffChunks.push(
+        `diff --git a/${path} b/${path}`,
+        `--- a/${path}`,
+        `+++ b/${path}`,
+        "@@ -1 +1 @@",
+        `-export const v${i} = 1;`,
+        `+export const v${i} = 2;`,
+      );
+      groupFiles.push({ path, note: "Refactored constant" });
+    }
+
+    const bigLines: string[] = [
+      "diff --git a/src/big.ts b/src/big.ts",
+      "--- a/src/big.ts",
+      "+++ b/src/big.ts",
+      "@@ -1,1200 +1,1200 @@",
+    ];
+    for (let ln = 1; ln <= 1200; ln += 1) {
+      if (ln === 950) {
+        bigLines.push("-const targetToken = 'OLD_NEEDLE';");
+        bigLines.push("+const targetToken = 'NEW_NEEDLE_950';");
+      } else {
+        bigLines.push(` const line_${ln} = ${ln};`);
+      }
+    }
+    diffChunks.push(...bigLines);
+    groupFiles.push({ path: "src/big.ts", note: "Large file refactor" });
+
+    const bigPacket = buildDiffPacket({
+      rawDiff: diffChunks.join("\n"),
+      repoName: "intent-diff",
+      baseRef: "main",
+      baseCommit: "111",
+      mergeBaseCommit: "111",
+      headRef: "feat/large",
+      headCommit: "222",
+      includeWorkingTree: false,
+    });
+    const bigBrief: AuthorBriefDocument = {
+      schemaVersion: "2.0",
+      packetHash: bigPacket.packetHash,
+      summary: { headline: "Large refactor", overview: "120 files updated." },
+      intents: [
+        {
+          id: "I1",
+          statement: "Update modules",
+          authorSummary: "Updated 120 files.",
+          evidence: [{ path: "src/big.ts", side: "new", line: 950 }],
+        },
+      ],
+      groups: [
+        {
+          id: "G1",
+          order: 1,
+          title: "Bulk updates",
+          summary: "All modules",
+          files: groupFiles,
+        },
+      ],
+      relations: [],
+      decisions: [],
+      noDecisionsReason: "Mechanical rename across 120 modules.",
+      verification: { verified: ["npm test"], unverified: [] },
+      annotations: [],
+    };
+
+    const bigHtml = renderHtmlReport(
+      bigPacket,
+      bigBrief,
+      computeBriefHash(bigBrief),
+      undefined,
+      { bundleGzipThresholdBytes: 100 },
+    );
+
+    assert.ok(bigHtml.includes('data-encoding="gzip-base64"'));
+    assert.ok(bigHtml.includes('data-large-diff="true"'));
+    assert.ok(bigHtml.includes('data-brief-files-lazy="true"'));
+    assert.ok(bigHtml.includes('data-lazy-mount="brief-groups"'));
+    assert.ok(bigHtml.includes('data-lazy-mount="sidebar-groups"'));
+    assert.ok(bigHtml.includes(">Expand All</button>"));
+    assert.equal(bigHtml.includes('<tr id="line-'), false);
+
+    // Roundtrip gzip-base64 extraction on CLI/domain side
+    const extracted = extractBundleFromHtml(bigHtml);
+    assert.equal(extracted.packet.files.length, 120);
+
+    // Client script async decompression + pagination + lazy mounts + code search + chunk expansion
+    const bigDom = await runClientScriptOnHtml(bigHtml);
+
+    // Brief initially renders first 100 files and pagination button
+    const briefRows = bigDom.querySelectorAll(
+      '[data-files-view-panel="path"] .changed-file-row',
+    );
+    assert.equal(briefRows.length, 100);
+    const loadMoreBtns = bigDom.querySelectorAll(
+      '[data-brief-more="path"] button',
+    );
+    assert.equal(loadMoreBtns.length, 2);
+    loadMoreBtns[1]?.click(); // Show all (120)
+    assert.equal(
+      bigDom.querySelectorAll(
+        '[data-files-view-panel="path"] .changed-file-row',
+      ).length,
+      120,
+    );
+
+    // Lazy Groups mount in Brief and Sidebar
+    bigDom.querySelector('[data-files-view="groups"]')?.click();
+    assert.equal(
+      bigDom
+        .querySelector('[data-files-view-panel="groups"]')
+        ?.hasAttribute("data-lazy-mount"),
+      false,
+    );
+    assert.equal(
+      bigDom.querySelectorAll(
+        '[data-files-view-panel="groups"] .changed-file-row',
+      ).length,
+      120,
+    );
+
+    bigDom.querySelector('[data-sidebar-view="groups"]')?.click();
+    assert.equal(
+      bigDom
+        .querySelector('[data-sidebar-panel="groups"]')
+        ?.hasAttribute("data-lazy-mount"),
+      false,
+    );
+    assert.equal(
+      bigDom.querySelectorAll('[data-sidebar-panel="groups"] .tree-file-btn')
+        .length,
+      120,
+    );
+
+    // Code Search finds NEW_NEEDLE_950 even while src/big.ts is collapsed, then jumps and expands chunk
+    const searchInput = bigDom.getElementById("code-search-input");
+    assert.ok(searchInput);
+    searchInput.value = "NEW_NEEDLE_950";
+    searchInput.dispatchEvent({ type: "keydown", key: "Enter" });
+
+    assert.equal(
+      bigDom.getElementById("code-search-status")?.textContent,
+      "1 / 1",
+    );
+    const bigFileEl = bigDom.querySelector(
+      'details.file-block[data-file-section="src/big.ts"]',
+    );
+    assert.ok(bigFileEl);
+    assert.equal(bigFileEl.open, true);
+    assert.ok(
+      bigFileEl.querySelector('tr.diff-row[data-new-line="950"]') !== null,
+    );
+    // Progressive chunking leaves a gap row between initial 500 lines and line 950 context
+    const gapBtns = bigFileEl.querySelectorAll(".diff-gap-btn");
+    assert.equal(gapBtns.length, 2);
+    gapBtns[0]?.click();
+    assert.ok(
+      bigFileEl.querySelector('tr.diff-row[data-new-line="700"]') !== null,
+    );
+  });
+
+  it("scales cleanly to 546 files and ~190,000 diff lines with compact gzip HTML and roundtrip fidelity", () => {
+    const rawParts: string[] = [];
+    const groupFiles: Array<{ path: string; note?: string }> = [];
+    const totalFiles = 546;
+    const linesPerFile = 348; // 546 * 348 = 190,008 diff lines
+
+    for (let f = 0; f < totalFiles; f += 1) {
+      const path = `packages/pkg-${String(f % 12).padStart(2, "0")}/src/module-${String(f).padStart(3, "0")}.ts`;
+      rawParts.push(
+        `diff --git a/${path} b/${path}`,
+        `--- a/${path}`,
+        `+++ b/${path}`,
+        `@@ -1,${linesPerFile} +1,${linesPerFile} @@`,
+      );
+      for (let l = 1; l <= linesPerFile; l += 1) {
+        if (l % 10 === 0) {
+          rawParts.push(`-export const item_${f}_${l} = ${l};`);
+          rawParts.push(`+export const item_${f}_${l} = ${l + 1};`);
+        } else {
+          rawParts.push(` const keep_${f}_${l} = ${l};`);
+        }
+      }
+      groupFiles.push({ path });
+    }
+
+    const packet = buildDiffPacket({
+      rawDiff: rawParts.join("\n"),
+      repoName: "scale-repo",
+      baseRef: "main",
+      baseCommit: "aaa",
+      mergeBaseCommit: "aaa",
+      headRef: "feat/546-files",
+      headCommit: "bbb",
+      includeWorkingTree: false,
+    });
+
+    const groups = [];
+    const chunkSize = 46;
+    for (let i = 0; i < groupFiles.length; i += chunkSize) {
+      const idx = Math.floor(i / chunkSize) + 1;
+      groups.push({
+        id: `G${idx}`,
+        order: idx,
+        title: `Package Group ${idx}`,
+        summary: `Batch ${idx}`,
+        files: groupFiles.slice(i, i + chunkSize),
+      });
+    }
+
+    const brief: AuthorBriefDocument = {
+      schemaVersion: "2.0",
+      packetHash: packet.packetHash,
+      summary: {
+        headline: "546-file refactor",
+        overview: "Large refactor benchmark.",
+      },
+      intents: [
+        {
+          id: "I1",
+          statement: "Refactor modules across 12 packages",
+          authorSummary: "Updated 546 modules.",
+          evidence: [{ path: groupFiles[0]?.path ?? "a" }],
+        },
+      ],
+      groups,
+      relations: [],
+      decisions: [],
+      noDecisionsReason: "Automated benchmark across 546 refactored files.",
+      verification: { verified: ["npm test"], unverified: [] },
+      annotations: [
+        {
+          id: "A1",
+          path: groupFiles[0]?.path ?? "a",
+          side: "new",
+          line: 10,
+          kind: "why",
+          body: "Anchor check on large scale.",
+        },
+      ],
+    };
+
+    const html = renderHtmlReport(packet, brief, computeBriefHash(brief));
+    const byteSize = Buffer.byteLength(html, "utf8");
+
+    assert.ok(html.includes('data-encoding="gzip-base64"'));
+    assert.equal(html.includes('<tr id="line-'), false);
+    assert.ok(
+      byteSize < 10 * 1024 * 1024,
+      `Expected HTML < 10 MiB, got ${byteSize} bytes`,
+    );
+
+    const unpacked = extractBundleFromHtml(html);
+    assert.equal(unpacked.packet.files.length, 546);
+  });
 });
+
+interface MockEvent {
+  type: string;
+  target?: MockElement;
+  key?: string;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  clientX?: number;
+  clientY?: number;
+  preventDefault?: () => void;
+  stopPropagation?: () => void;
+}
+
+class MockClassList {
+  private readonly set = new Set<string>();
+  constructor(private readonly owner: MockElement) {}
+
+  syncFromAttr(val: string | null): void {
+    this.set.clear();
+    if (!val) return;
+    for (const part of val.trim().split(/\s+/)) {
+      if (part) this.set.add(part);
+    }
+  }
+
+  private pushToAttr(): void {
+    this.owner.attrs.set("class", [...this.set].join(" "));
+  }
+
+  add(...tokens: string[]): void {
+    for (const t of tokens) if (t) this.set.add(t);
+    this.pushToAttr();
+  }
+  remove(...tokens: string[]): void {
+    for (const t of tokens) this.set.delete(t);
+    this.pushToAttr();
+  }
+  toggle(token: string, force?: boolean): boolean {
+    const next = force !== undefined ? force : !this.set.has(token);
+    if (next) this.set.add(token);
+    else this.set.delete(token);
+    this.pushToAttr();
+    return next;
+  }
+  contains(token: string): boolean {
+    return this.set.has(token);
+  }
+}
+
+class MockTextNode {
+  parentElement: MockElement | null = null;
+  constructor(public textContent: string) {}
+  serialize(): string {
+    return this.textContent;
+  }
+}
+
+class MockElement {
+  readonly attrs = new Map<string, string>();
+  readonly children: Array<MockElement | MockTextNode> = [];
+  readonly classList = new MockClassList(this);
+  readonly style: Record<string, string> = {};
+  parentElement: MockElement | null = null;
+  value = "";
+  checked = false;
+  disabled = false;
+  colSpan = 1;
+  rows = 1;
+  placeholder = "";
+  type = "";
+  title = "";
+  private _open = false;
+  private readonly listeners = new Map<
+    string,
+    Array<{ fn: (e: MockEvent) => void; capture: boolean }>
+  >();
+
+  constructor(readonly tagName: string) {}
+
+  get id(): string {
+    return this.attrs.get("id") ?? "";
+  }
+  set id(v: string) {
+    this.attrs.set("id", v);
+  }
+  get className(): string {
+    return this.attrs.get("class") ?? "";
+  }
+  set className(v: string) {
+    this.attrs.set("class", v);
+    this.classList.syncFromAttr(v);
+  }
+  get open(): boolean {
+    return this._open;
+  }
+  set open(v: boolean) {
+    const changed = this._open !== Boolean(v);
+    this._open = Boolean(v);
+    if (this._open) this.attrs.set("open", "");
+    else this.attrs.delete("open");
+    if (changed && this.tagName === "details") {
+      this.dispatchEvent({ type: "toggle" });
+    }
+  }
+  get textContent(): string {
+    return this.children.map((c) => c.textContent).join("");
+  }
+  set textContent(v: string) {
+    this.children.length = 0;
+    if (v !== "") {
+      this.appendChild(new MockTextNode(String(v)));
+    }
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attrs.get(name) ?? null;
+  }
+  setAttribute(name: string, val: string): void {
+    this.attrs.set(name, String(val));
+    if (name === "class") this.classList.syncFromAttr(String(val));
+    if (name === "open") this._open = true;
+    if (name === "value") this.value = String(val);
+    if (name === "disabled") this.disabled = true;
+  }
+  removeAttribute(name: string): void {
+    this.attrs.delete(name);
+    if (name === "class") this.classList.syncFromAttr(null);
+    if (name === "open") this._open = false;
+    if (name === "disabled") this.disabled = false;
+  }
+  hasAttribute(name: string): boolean {
+    return this.attrs.has(name);
+  }
+
+  appendChild<T extends MockElement | MockTextNode>(node: T): T {
+    if (node instanceof MockElement && node.tagName === "#fragment") {
+      for (const child of [...node.children]) {
+        this.appendChild(child);
+      }
+      node.children.length = 0;
+      return node;
+    }
+    node.parentElement = this;
+    this.children.push(node);
+    return node;
+  }
+  append(...nodes: Array<MockElement | MockTextNode>): void {
+    for (const n of nodes) this.appendChild(n);
+  }
+  replaceChildren(...nodes: Array<MockElement | MockTextNode>): void {
+    this.children.length = 0;
+    this.append(...nodes);
+  }
+  after(...nodes: Array<MockElement | MockTextNode>): void {
+    if (!this.parentElement) return;
+    const siblings = this.parentElement.children;
+    const idx = siblings.indexOf(this);
+    if (idx === -1) return;
+    const expanded: Array<MockElement | MockTextNode> = [];
+    for (const n of nodes) {
+      if (n instanceof MockElement && n.tagName === "#fragment") {
+        expanded.push(...n.children);
+        n.children.length = 0;
+      } else {
+        expanded.push(n);
+      }
+    }
+    for (const n of expanded) n.parentElement = this.parentElement;
+    siblings.splice(idx + 1, 0, ...expanded);
+  }
+  remove(): void {
+    if (!this.parentElement) return;
+    const idx = this.parentElement.children.indexOf(this);
+    if (idx !== -1) this.parentElement.children.splice(idx, 1);
+    this.parentElement = null;
+  }
+
+  addEventListener(
+    type: string,
+    fn: (e: MockEvent) => void,
+    capture = false,
+  ): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push({ fn, capture: Boolean(capture) });
+    this.listeners.set(type, list);
+  }
+
+  dispatchEvent(
+    event: MockEvent,
+    docListeners?: Map<string, Array<(e: MockEvent) => void>>,
+  ): void {
+    const fullEvent: MockEvent = {
+      ...event,
+      target: event.target ?? this,
+      preventDefault: event.preventDefault ?? (() => {}),
+      stopPropagation: event.stopPropagation ?? (() => {}),
+    };
+    const path: MockElement[] = [];
+    let cur: MockElement | null = this;
+    while (cur) {
+      path.unshift(cur);
+      cur = cur.parentElement;
+    }
+    for (const node of path) {
+      for (const item of node.listeners.get(fullEvent.type) ?? []) {
+        if (item.capture) item.fn(fullEvent);
+      }
+    }
+    if (fullEvent.type !== "toggle") {
+      for (let i = path.length - 1; i >= 0; i -= 1) {
+        for (const item of path[i]?.listeners.get(fullEvent.type) ?? []) {
+          if (!item.capture) item.fn(fullEvent);
+        }
+      }
+      for (const fn of docListeners?.get(fullEvent.type) ?? []) {
+        fn(fullEvent);
+      }
+    }
+  }
+
+  click(): void {
+    if (this.tagName === "input" && this.attrs.get("type") === "checkbox") {
+      this.checked = !this.checked;
+      this.dispatchEvent({ type: "change" });
+      return;
+    }
+    this.dispatchEvent({ type: "click" });
+  }
+  focus(): void {}
+  select(): void {}
+  showModal(): void {}
+  close(): void {}
+  scrollIntoView(): void {}
+  getBoundingClientRect(): {
+    top: number;
+    bottom: number;
+    left: number;
+    width: number;
+    height: number;
+  } {
+    return { top: 0, bottom: 100, left: 0, width: 800, height: 100 };
+  }
+
+  closest(selector: string): MockElement | null {
+    let cur: MockElement | null = this;
+    while (cur) {
+      if (matchesSimpleSelector(cur, selector)) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  querySelector(selector: string): MockElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+
+  querySelectorAll(selector: string): MockElement[] {
+    const results: MockElement[] = [];
+    const walk = (node: MockElement): void => {
+      for (const child of node.children) {
+        if (child instanceof MockElement) {
+          if (matchesSelector(child, selector, this)) {
+            results.push(child);
+          }
+          walk(child);
+        }
+      }
+    };
+    walk(this);
+    return results;
+  }
+
+  serialize(): string {
+    const attrsStr = [...this.attrs.entries()]
+      .map(([k, v]) => (v === "" ? k : `${k}="${v}"`))
+      .join(" ");
+    const open = attrsStr
+      ? `<${this.tagName} ${attrsStr}>`
+      : `<${this.tagName}>`;
+    const inner = this.children.map((c) => c.serialize()).join("");
+    return `${open}${inner}</${this.tagName}>`;
+  }
+}
+
+function matchesSimpleSelector(el: MockElement, simple: string): boolean {
+  let rest = simple.trim();
+  if (!rest) return false;
+
+  const tagMatch = /^[a-zA-Z0-9-]+/.exec(rest);
+  if (tagMatch) {
+    if (el.tagName !== tagMatch[0].toLowerCase()) return false;
+    rest = rest.slice(tagMatch[0].length);
+  }
+
+  while (rest.length > 0) {
+    if (rest.startsWith("#")) {
+      const m = /^#([a-zA-Z0-9_-]+)/.exec(rest);
+      if (!m || el.id !== m[1]) return false;
+      rest = rest.slice(m[0].length);
+    } else if (rest.startsWith(".")) {
+      const m = /^\.([a-zA-Z0-9_-]+)/.exec(rest);
+      if (!m || !el.classList.contains(m[1] ?? "")) return false;
+      rest = rest.slice(m[0].length);
+    } else if (rest.startsWith("[")) {
+      const m = /^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/.exec(rest);
+      if (!m) return false;
+      const attrName = m[1] ?? "";
+      const expected = m[2];
+      if (!el.hasAttribute(attrName)) return false;
+      if (expected !== undefined && el.getAttribute(attrName) !== expected) {
+        return false;
+      }
+      rest = rest.slice(m[0].length);
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesSelector(
+  el: MockElement,
+  selector: string,
+  rootScope: MockElement,
+): boolean {
+  const parts = selector
+    .trim()
+    .replaceAll(/\s*>\s*/g, " > ")
+    .split(/\s+/);
+  const last = parts.pop();
+  if (!last || !matchesSimpleSelector(el, last)) return false;
+  let cur: MockElement | null = el;
+  while (parts.length > 0) {
+    const token = parts.pop();
+    if (token === ">") {
+      const parentPart = parts.pop();
+      cur = cur?.parentElement ?? null;
+      if (!cur || !parentPart || !matchesSimpleSelector(cur, parentPart)) {
+        return false;
+      }
+    } else if (token) {
+      let ancestor: MockElement | null = cur?.parentElement ?? null;
+      let matched = false;
+      while (ancestor && ancestor !== rootScope.parentElement) {
+        if (matchesSimpleSelector(ancestor, token)) {
+          matched = true;
+          cur = ancestor;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (!matched) return false;
+    }
+  }
+  return true;
+}
+
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+function parseHtmlToMockDom(html: string): {
+  root: MockElement;
+  byId: Map<string, MockElement>;
+} {
+  const voidTags = new Set(["meta", "input", "br", "hr", "img", "link"]);
+  const root = new MockElement("document");
+  const stack: MockElement[] = [root];
+  const byId = new Map<string, MockElement>();
+
+  let pos = 0;
+  while (pos < html.length) {
+    const lt = html.indexOf("<", pos);
+    if (lt === -1) {
+      const text = html.slice(pos);
+      if (text)
+        stack[stack.length - 1]?.appendChild(
+          new MockTextNode(decodeHtmlEntities(text)),
+        );
+      break;
+    }
+    if (lt > pos) {
+      const text = html.slice(pos, lt);
+      if (text)
+        stack[stack.length - 1]?.appendChild(
+          new MockTextNode(decodeHtmlEntities(text)),
+        );
+    }
+    if (html.startsWith("<!", lt)) {
+      const gt = html.indexOf(">", lt);
+      pos = gt === -1 ? html.length : gt + 1;
+      continue;
+    }
+    if (html.startsWith("</", lt)) {
+      const gt = html.indexOf(">", lt);
+      const tag = html
+        .slice(lt + 2, gt)
+        .trim()
+        .toLowerCase();
+      while (stack.length > 1) {
+        const popped = stack.pop();
+        if (popped?.tagName === tag) break;
+      }
+      pos = gt === -1 ? html.length : gt + 1;
+      continue;
+    }
+
+    const gt = html.indexOf(">", lt);
+    if (gt === -1) break;
+    const rawTag = html.slice(lt + 1, gt);
+    const selfClosing = rawTag.endsWith("/");
+    const tagBody = selfClosing ? rawTag.slice(0, -1).trim() : rawTag.trim();
+    const spaceIdx = tagBody.search(/\s/);
+    const tagName = (
+      spaceIdx === -1 ? tagBody : tagBody.slice(0, spaceIdx)
+    ).toLowerCase();
+    const attrsRaw = spaceIdx === -1 ? "" : tagBody.slice(spaceIdx + 1);
+
+    const el = new MockElement(tagName);
+    for (const m of attrsRaw.matchAll(/([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g)) {
+      const k = m[1];
+      if (k)
+        el.setAttribute(k, m[2] !== undefined ? decodeHtmlEntities(m[2]) : "");
+    }
+    if (el.id) byId.set(el.id, el);
+    stack[stack.length - 1]?.appendChild(el);
+
+    pos = gt + 1;
+    if (tagName === "script" || tagName === "style") {
+      const closeTag = `</${tagName}>`;
+      const endIdx = html.indexOf(closeTag, pos);
+      if (endIdx !== -1) {
+        el.textContent = html.slice(pos, endIdx);
+        pos = endIdx + closeTag.length;
+      }
+      continue;
+    }
+    if (!selfClosing && !voidTags.has(tagName)) {
+      stack.push(el);
+    }
+  }
+
+  return { root, byId };
+}
+
+async function runClientScriptOnHtml(html: string) {
+  const { root, byId } = parseHtmlToMockDom(html);
+  const docListeners = new Map<string, Array<(e: MockEvent) => void>>();
+
+  const origDispatch = MockElement.prototype.dispatchEvent;
+  const wrappedDispatch = function (this: MockElement, event: MockEvent) {
+    origDispatch.call(this, event, docListeners);
+  };
+
+  const patchDispatch = (node: MockElement): void => {
+    node.dispatchEvent = wrappedDispatch;
+    for (const ch of node.children) {
+      if (ch instanceof MockElement) patchDispatch(ch);
+    }
+  };
+  patchDispatch(root);
+
+  const storage = new Map<string, string>();
+  const documentObj = {
+    body: root.querySelector("body") ?? root,
+    activeElement: null,
+    getElementById: (id: string) =>
+      byId.get(id) ?? root.querySelector(`#${id}`),
+    querySelector: (sel: string) => root.querySelector(sel),
+    querySelectorAll: (sel: string) => root.querySelectorAll(sel),
+    createElement: (tag: string) => {
+      const created = new MockElement(tag.toLowerCase());
+      created.dispatchEvent = wrappedDispatch;
+      return created;
+    },
+    createDocumentFragment: () => new MockElement("#fragment"),
+    createTextNode: (text: string) => new MockTextNode(text),
+    addEventListener: (type: string, fn: (e: MockEvent) => void) => {
+      const list = docListeners.get(type) ?? [];
+      list.push(fn);
+      docListeners.set(type, list);
+    },
+  };
+
+  const sandbox = {
+    document: documentObj,
+    window: {
+      innerHeight: 900,
+      matchMedia: () => ({ matches: false }),
+      addEventListener: () => {},
+      location: { reload: () => {} },
+    },
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => storage.set(k, String(v)),
+      removeItem: (k: string) => storage.delete(k),
+    },
+    CSS: { escape: (s: string) => s },
+    Element: MockElement,
+    HTMLDialogElement: { prototype: {} },
+    navigator: {},
+    atob,
+    Blob,
+    DecompressionStream,
+    Response,
+    Uint8Array,
+    setTimeout,
+    clearTimeout,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Map,
+    Set,
+    Object,
+    Math,
+    JSON,
+  };
+
+  const resultPromise = vm.runInNewContext(
+    CLIENT_SCRIPT,
+    sandbox,
+  ) as Promise<void>;
+  await resultPromise;
+  return {
+    getElementById: documentObj.getElementById,
+    querySelector: documentObj.querySelector,
+    querySelectorAll: documentObj.querySelectorAll,
+  };
+}

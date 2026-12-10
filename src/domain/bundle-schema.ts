@@ -1,7 +1,11 @@
+import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
 import { AuthorBriefSchema, computeBriefHash } from "./brief-schema.js";
 import { DiffPacketSchema } from "./packet-schema.js";
 import { ReviewSchema } from "./review-schema.js";
+
+export const BUNDLE_GZIP_THRESHOLD_BYTES = 256 * 1024;
+export const MAX_DECOMPRESSED_BUNDLE_BYTES = 256 * 1024 * 1024;
 
 export const HtmlBundleSchema = z.object({
   schemaVersion: z.literal("2.0"),
@@ -21,15 +25,77 @@ export class BundleExtractionError extends Error {
 }
 
 const BUNDLE_SCRIPT_REGEX =
-  /<script\b[^>]*\bid=["']intent-diff-bundle["'][^>]*>([\s\S]*?)<\/script>/i;
+  /<script\b([^>]*\bid=["']intent-diff-bundle["'][^>]*)>([\s\S]*?)<\/script>/i;
+const DATA_ENCODING_REGEX = /\bdata-encoding\s*=\s*["']([^"']+)["']/i;
+const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function escapeJsonStringForScriptTag(rawJson: string): string {
+  return rawJson
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+}
+
+/** Encodes a v2 HtmlBundle into a `<script id="intent-diff-bundle">` tag, using gzip+base64 above the byte threshold. */
+export function encodeBundleScriptTag(
+  bundle: HtmlBundle,
+  gzipThresholdBytes = BUNDLE_GZIP_THRESHOLD_BYTES,
+): string {
+  const rawJson = JSON.stringify(bundle);
+  if (Buffer.byteLength(rawJson, "utf8") <= gzipThresholdBytes) {
+    return `<script id="intent-diff-bundle" type="application/json">${escapeJsonStringForScriptTag(rawJson)}</script>`;
+  }
+
+  const compressed = gzipSync(Buffer.from(rawJson, "utf8"), { level: 6 });
+  const base64 = compressed.toString("base64");
+  return `<script id="intent-diff-bundle" type="application/octet-stream" data-encoding="gzip-base64">${base64}</script>`;
+}
 
 /** Extracts and validates the embedded v2 bundle JSON from a rendered intent-diff HTML file. */
 export function extractBundleFromHtml(html: string): HtmlBundle {
   const match = BUNDLE_SCRIPT_REGEX.exec(html);
-  const rawJson = match?.[1];
-  if (rawJson === undefined) {
+  const attrs = match?.[1];
+  const body = match?.[2];
+  if (attrs === undefined || body === undefined) {
     throw new BundleExtractionError(
       'HTML does not contain an embedded <script id="intent-diff-bundle"> payload.',
+    );
+  }
+
+  const encodingMatch = DATA_ENCODING_REGEX.exec(attrs);
+  const encoding = encodingMatch?.[1]?.toLowerCase();
+
+  let rawJson: string;
+  if (encoding === undefined) {
+    rawJson = body;
+  } else if (encoding === "gzip-base64") {
+    const cleaned = body.replaceAll(/\s+/g, "");
+    if (
+      cleaned.length === 0 ||
+      cleaned.length % 4 !== 0 ||
+      !BASE64_REGEX.test(cleaned)
+    ) {
+      throw new BundleExtractionError(
+        "Invalid base64 payload inside gzip-base64 intent-diff-bundle script tag.",
+      );
+    }
+    try {
+      const compressed = Buffer.from(cleaned, "base64");
+      const decompressed = gunzipSync(compressed, {
+        maxOutputLength: MAX_DECOMPRESSED_BUNDLE_BYTES,
+      });
+      rawJson = decompressed.toString("utf8");
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new BundleExtractionError(
+        `Failed to decompress gzip-base64 intent-diff-bundle payload: ${detail}`,
+      );
+    }
+  } else {
+    throw new BundleExtractionError(
+      `Unsupported intent-diff-bundle encoding "${encoding}".`,
     );
   }
 

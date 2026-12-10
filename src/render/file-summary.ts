@@ -8,6 +8,9 @@ import { isNonMechanicalFile } from "../domain/file-helpers.js";
 import type { ReviewDocument } from "../domain/review-schema.js";
 import { escapeHtml } from "./html-escape.js";
 
+export const BRIEF_FILES_COMPACT_THRESHOLD = 50;
+export const BRIEF_FILES_PAGE_SIZE = 100;
+
 export const FILE_STATUS_ORDER: readonly FileChangeStatus[] = [
   "added",
   "modified",
@@ -384,6 +387,7 @@ export function renderChangedFilesSection(
 
   const index = buildFileMetadataIndex(packet, sortedGroups, review);
   const counts = countFileStatuses(packet.files);
+  const isLazy = packet.files.length > BRIEF_FILES_COMPACT_THRESHOLD;
   const nonMechanicalFiles = packet.files
     .filter(isNonMechanicalFile)
     .sort((a, b) => compareStrings(a.path, b.path));
@@ -399,10 +403,14 @@ export function renderChangedFilesSection(
     ),
   ].join("\n    ");
 
+  const initialPathFiles = isLazy
+    ? nonMechanicalFiles.slice(0, BRIEF_FILES_PAGE_SIZE)
+    : nonMechanicalFiles;
+
   const pathRowsHtml =
-    nonMechanicalFiles.length > 0
+    initialPathFiles.length > 0
       ? `<div class="changed-files-list">
-    ${nonMechanicalFiles
+    ${initialPathFiles
       .map((file) =>
         renderChangedFileRow(file, {
           groups: index.groupsByPath.get(file.path),
@@ -411,11 +419,12 @@ export function renderChangedFilesSection(
         }),
       )
       .join("\n    ")}
-  </div>`
+  </div>${isLazy ? `\n  <div class="files-load-more" data-brief-more="path"></div>` : ""}`
       : `<div class="muted">No non-mechanical files changed.</div>`;
 
-  const groupsHtml =
-    sortedGroups.length > 0
+  const groupsHtml = isLazy
+    ? ""
+    : sortedGroups.length > 0
       ? sortedGroups
           .map((group) => {
             const seenPaths = new Set<string>();
@@ -484,7 +493,11 @@ export function renderChangedFilesSection(
   </details>`
       : "";
 
-  return `<section id="sec-files" class="doc-section">
+  const lazySectionAttr = isLazy ? ` data-brief-files-lazy="true"` : "";
+  const panelScrollClass = isLazy ? " is-scrollable-files" : "";
+  const groupsLazyAttr = isLazy ? ` data-lazy-mount="brief-groups"` : "";
+
+  return `<section id="sec-files" class="doc-section"${lazySectionAttr}>
   <div class="section-title-bar">
     <div class="section-title-left">
       <h2 class="doc-h2">Changed Files</h2>
@@ -498,10 +511,10 @@ export function renderChangedFilesSection(
   <div class="status-filter-bar" role="group" aria-label="Filter changed files by status">
     ${filterChips}
   </div>
-  <div class="changed-files-panel" data-files-view-panel="path">
+  <div class="changed-files-panel${panelScrollClass}" data-files-view-panel="path">
     ${pathRowsHtml}
   </div>
-  <div class="changed-files-panel hidden-by-filter" data-files-view-panel="groups">
+  <div class="changed-files-panel hidden-by-filter${panelScrollClass}" data-files-view-panel="groups"${groupsLazyAttr}>
     ${groupsHtml}
   </div>
   <div id="brief-files-empty" class="muted hidden-by-filter">No files match the selected status filter.</div>
@@ -637,29 +650,33 @@ export function renderDiffFileSidebar(
 </details>`
       : "";
 
-  const groupsPanelHtml = sortedGroups
-    .map((group) => {
-      const seenPaths = new Set<string>();
-      const buttons: string[] = [];
-      for (const ref of group.files) {
-        if (seenPaths.has(ref.path)) {
-          continue;
-        }
-        seenPaths.add(ref.path);
-        const file = index.fileByPath.get(ref.path);
-        if (file === undefined) {
-          continue;
-        }
-        buttons.push(
-          renderSidebarFileButton(file, {
-            groupIds: [group.id],
-            hasFinding: index.findingPaths.has(file.path),
-            jumpGroupId: group.id,
-          }),
-        );
-      }
+  const isLazySidebar = packet.files.length > BRIEF_FILES_COMPACT_THRESHOLD;
 
-      return `<details class="tree-dir" data-sidebar-group="${escapeHtml(group.id)}" open>
+  const groupsPanelHtml = isLazySidebar
+    ? ""
+    : sortedGroups
+        .map((group) => {
+          const seenPaths = new Set<string>();
+          const buttons: string[] = [];
+          for (const ref of group.files) {
+            if (seenPaths.has(ref.path)) {
+              continue;
+            }
+            seenPaths.add(ref.path);
+            const file = index.fileByPath.get(ref.path);
+            if (file === undefined) {
+              continue;
+            }
+            buttons.push(
+              renderSidebarFileButton(file, {
+                groupIds: [group.id],
+                hasFinding: index.findingPaths.has(file.path),
+                jumpGroupId: group.id,
+              }),
+            );
+          }
+
+          return `<details class="tree-dir" data-sidebar-group="${escapeHtml(group.id)}" open>
   <summary class="tree-dir-summary">
     <span class="tree-caret" aria-hidden="true"></span>
     <span class="tree-dir-name">#${group.order} ${escapeHtml(group.title)}</span>
@@ -669,8 +686,12 @@ export function renderDiffFileSidebar(
     ${buttons.join("\n    ")}
   </div>
 </details>`;
-    })
-    .join("\n");
+        })
+        .join("\n");
+
+  const groupsPanelBody = isLazySidebar
+    ? ""
+    : `${groupsPanelHtml.length > 0 ? groupsPanelHtml : `<div class="muted" style="padding:4px 6px;">No topic groups.</div>`}\n      ${mechanicalDirHtml}`;
 
   return `<aside id="diff-file-sidebar" class="diff-sidebar" aria-label="Changed files navigation">
   <div class="sidebar-head">
@@ -689,9 +710,8 @@ export function renderDiffFileSidebar(
       ${treeContent}
       ${mechanicalDirHtml}
     </div>
-    <div data-sidebar-panel="groups" class="hidden-by-filter">
-      ${groupsPanelHtml.length > 0 ? groupsPanelHtml : `<div class="muted" style="padding:4px 6px;">No topic groups.</div>`}
-      ${mechanicalDirHtml}
+    <div data-sidebar-panel="groups" class="hidden-by-filter"${isLazySidebar ? ` data-lazy-mount="sidebar-groups"` : ""}>
+      ${groupsPanelBody}
     </div>
     <div id="sidebar-empty-msg" class="sidebar-empty hidden-by-filter">No matching files.</div>
   </div>
