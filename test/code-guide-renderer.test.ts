@@ -183,9 +183,12 @@ describe("code-guide html-renderer", () => {
     assert.ok(jaHtml.includes('class="cg-code-pane"'));
     assert.ok(jaHtml.includes('class="cg-code-scroll"'));
     assert.ok(jaHtml.includes("data-sync-start="));
-    assert.ok(jaHtml.includes('id="cg-sync-toggle"'));
+    assert.ok(jaHtml.includes("data-sync-priority="));
     assert.ok(jaHtml.includes('id="cg-toggle-code"'));
+    assert.ok(jaHtml.includes('id="cg-clear-highlight"'));
     assert.ok(jaHtml.includes('id="cg-back-to-guide"'));
+    assert.equal(jaHtml.includes("syncObserver"), false);
+    assert.equal(jaHtml.includes("cg-sync-toggle"), false);
     assert.ok(jaHtml.includes('class="cg-boilerplate"'));
     assert.ok(jaHtml.includes('class="cg-reveal"'));
     assert.ok(jaHtml.includes('data-line="3"'));

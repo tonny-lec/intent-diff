@@ -20422,8 +20422,6 @@ var JA_LABELS = {
   tocApplied: "\u8A9E\u5F59\u30FB\u601D\u8003\u5B9F\u9A13",
   hideCode: "\u30B3\u30FC\u30C9\u3092\u96A0\u3059",
   showCode: "\u30B3\u30FC\u30C9\u3092\u8868\u793A",
-  autoSyncOn: "\u81EA\u52D5\u8FFD\u5F93: ON",
-  autoSyncOff: "\u81EA\u52D5\u8FFD\u5F93: OFF",
   themeToggle: "\u30C6\u30FC\u30DE",
   linesUnit: "\u884C",
   focusPrefix: "\u7BC4\u56F2",
@@ -20468,7 +20466,7 @@ var JA_LABELS = {
   pitfallLabel: "\u58CA\u3057\u3084\u3059\u3044\u6CE8\u610F\u70B9",
   backToGuide: "\u2190 \u30AC\u30A4\u30C9",
   clearHighlight: "\u89E3\u9664",
-  activeRangeNone: "\u5168\u4F53",
+  activeRangeNone: "\u89E3\u8AAC\u3084\u884C\u30EA\u30F3\u30AF\u3092\u30AF\u30EA\u30C3\u30AF",
   archetypes: {
     transform: "\u30C7\u30FC\u30BF\u5909\u63DB",
     workflow: "I/O\u30FB\u5236\u5FA1\u30D5\u30ED\u30FC",
@@ -20520,8 +20518,6 @@ var EN_LABELS = {
   tocApplied: "Prompting & Quiz",
   hideCode: "Hide Code",
   showCode: "Show Code",
-  autoSyncOn: "Auto-sync: ON",
-  autoSyncOff: "Auto-sync: OFF",
   themeToggle: "Theme",
   linesUnit: "lines",
   focusPrefix: "Focus",
@@ -20566,7 +20562,7 @@ var EN_LABELS = {
   pitfallLabel: "Easy Pitfall to Avoid",
   backToGuide: "\u2190 Guide",
   clearHighlight: "Clear",
-  activeRangeNone: "All",
+  activeRangeNone: "Click any block or line link",
   archetypes: {
     transform: "Data Transform",
     workflow: "Workflow & I/O",
@@ -20610,11 +20606,11 @@ function formatLineLabel(range) {
 function renderLineLink(range) {
   return `<button type="button" class="cg-line-link" data-jump-start="${range.startLine}" data-jump-end="${range.endLine}">${escapeHtml(formatLineLabel(range))}</button>`;
 }
-function syncAttrs(range) {
+function syncAttrs(range, priority) {
   if (range === void 0) {
     return "";
   }
-  return ` data-sync-start="${range.startLine}" data-sync-end="${range.endLine}"`;
+  return ` data-sync-start="${range.startLine}" data-sync-end="${range.endLine}" data-sync-priority="${priority}"`;
 }
 function renderEvidenceTag(kind, labels) {
   return `<span class="cg-quiet-tag cg-ev-${escapeHtml(kind)}">${escapeHtml(labels.evidence[kind])}</span>`;
@@ -20625,7 +20621,7 @@ function renderCopyButton(text, labels) {
 function renderFlowTimeline(steps, labels) {
   const items = steps.map((step, index) => {
     const jump = step.lineRange !== void 0 ? renderLineLink(step.lineRange) : "";
-    return `<li class="cg-flow-step cg-flow-${escapeHtml(step.kind)}"${syncAttrs(step.lineRange)}>
+    return `<li class="cg-flow-step cg-flow-${escapeHtml(step.kind)}"${syncAttrs(step.lineRange, 4)}>
   <span class="cg-flow-dot" aria-hidden="true">${index + 1}</span>
   <div class="cg-flow-content">
     <div class="cg-flow-title-row">
@@ -20648,8 +20644,7 @@ function renderSectionItem(section, labels, compact) {
   const symbolsHtml = section.symbols !== void 0 && section.symbols.length > 0 ? `<div class="cg-symbol-row">${section.symbols.map((s) => `<code>${escapeHtml(s)}</code>`).join("")}</div>` : "";
   const evidenceNoteHtml = section.evidenceNote !== void 0 ? `<p class="cg-ev-note">${escapeHtml(section.evidenceNote)}</p>` : "";
   if (compact) {
-    const syncAttr = section.tier === "supporting" ? syncAttrs(section.lineRange) : "";
-    return `<div class="cg-row-item"${syncAttr}>
+    return `<div class="cg-row-item"${syncAttrs(section.lineRange, 2)}>
   <div class="cg-row-head">
     <div class="cg-row-title">
       <span class="cg-quiet-tag">${escapeHtml(labels.tiers[section.tier])}</span>
@@ -20679,7 +20674,7 @@ function renderSectionItem(section, labels, compact) {
   ).join("")}
     </ol>
   </div>` : "";
-  return `<article class="cg-core-entry"${syncAttrs(section.lineRange)}>
+  return `<article class="cg-core-entry"${syncAttrs(section.lineRange, 1)}>
   <div class="cg-row-head">
     <div class="cg-row-title">
       <h3 class="cg-h3">${escapeHtml(section.title)}</h3>
@@ -20710,7 +20705,7 @@ function renderBoundaries(items, labels) {
     const kindLabel = item.kind === "explicit-import" ? labels.explicitImport : labels.implicitFramework;
     const tagClass = item.kind === "implicit-framework" ? "cg-tag-warn" : "";
     const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
-    return `<div class="cg-row-item"${syncAttrs(item.lineRange)}>
+    return `<div class="cg-row-item"${syncAttrs(item.lineRange, 3)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag ${tagClass}">${escapeHtml(kindLabel)}</span>
@@ -20730,7 +20725,7 @@ function renderIdioms(items, labels) {
   }
   return `<div class="cg-bar-list">
   ${items.map(
-    (item) => `<div class="cg-bar-item cg-bar-accent"${syncAttrs(item.lineRange)}>
+    (item) => `<div class="cg-bar-item cg-bar-accent"${syncAttrs(item.lineRange, 3)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag cg-tag-accent">${escapeHtml(labels.idiomAxes[item.axis])}</span>
@@ -20755,7 +20750,7 @@ function renderWatchouts(items, labels) {
     const barClass = item.kind === "failure-mode" ? "cg-bar-danger" : item.kind === "ai-watchout" ? "cg-bar-warn" : "cg-bar-accent";
     const tagClass = item.kind === "failure-mode" ? "cg-tag-danger" : item.kind === "ai-watchout" ? "cg-tag-warn" : "cg-tag-accent";
     const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
-    return `<div class="cg-bar-item ${barClass}"${syncAttrs(item.lineRange)}>
+    return `<div class="cg-bar-item ${barClass}"${syncAttrs(item.lineRange, 3)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag ${tagClass}">${escapeHtml(labels.watchoutKinds[item.kind])}</span>
@@ -20909,11 +20904,6 @@ p { margin: 0; }
   color: var(--text-muted);
 }
 .cg-btn-subtle:hover { background: var(--surface-subtle); color: var(--text); }
-.cg-btn.is-on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
 
 /* Editorial + Synchronized Code Layout */
 .cg-layout {
@@ -21237,8 +21227,16 @@ p { margin: 0; }
   padding-left: 16px;
   transition: background-color 0.15s ease;
 }
+[data-sync-start] {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.12s ease;
+}
+[data-sync-start]:hover {
+  background: var(--surface-subtle);
+}
 [data-sync-start].is-sync-active {
-  background: linear-gradient(90deg, var(--accent-soft), transparent 72%);
+  background: linear-gradient(90deg, var(--accent-soft), transparent 78%);
 }
 .cg-row-head {
   display: flex;
@@ -21319,6 +21317,8 @@ p { margin: 0; }
   font-size: 12px;
   line-height: 1.55;
 }
+.cg-line { cursor: pointer; }
+.cg-line:hover { background: var(--surface-subtle); }
 .cg-line td { padding: 0 10px 0 0; vertical-align: top; }
 .cg-line-num {
   width: 48px;
@@ -21339,13 +21339,11 @@ var CODE_GUIDE_SCRIPT = `
   const codeScroll = document.getElementById("cg-code-scroll");
   const statusEl = document.getElementById("cg-active-range");
   const clearBtn = document.getElementById("cg-clear-highlight");
-  const syncBtn = document.getElementById("cg-sync-toggle");
   const toggleCodeBtn = document.getElementById("cg-toggle-code");
   const backBtn = document.getElementById("cg-back-to-guide");
   const themeBtn = document.getElementById("cg-theme-toggle");
   const tabBtns = document.querySelectorAll("[data-tab]");
 
-  let autoSyncEnabled = true;
   let savedGuideScrollY = 0;
 
   function isNarrowViewport() {
@@ -21378,7 +21376,7 @@ var CODE_GUIDE_SCRIPT = `
     }
   }
 
-  function highlightAndScrollCode(start, end, smooth, sourceEl) {
+  function highlightCodeRange(start, end, scrollCode, sourceEl) {
     clearHighlights();
     if (sourceEl) {
       sourceEl.classList.add("is-sync-active");
@@ -21394,14 +21392,35 @@ var CODE_GUIDE_SCRIPT = `
     if (statusEl) {
       statusEl.textContent = start === end ? "L" + start : "L" + start + "-L" + end;
     }
-    if (firstRow) {
+    if (scrollCode && firstRow) {
       if (isNarrowViewport()) {
-        firstRow.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+        firstRow.scrollIntoView({ behavior: "smooth", block: "center" });
       } else if (codeScroll) {
         const targetTop = Math.max(0, firstRow.offsetTop - codeScroll.clientHeight * 0.25);
-        codeScroll.scrollTo({ top: targetTop, behavior: smooth ? "smooth" : "auto" });
+        codeScroll.scrollTo({ top: targetTop, behavior: "smooth" });
       }
     }
+  }
+
+  function findBestGuideBlock(lineNum) {
+    const candidates = Array.from(document.querySelectorAll("[data-sync-start][data-sync-end]"));
+    let best = null;
+    let bestPriority = Infinity;
+    let bestSpan = Infinity;
+    for (const el of candidates) {
+      const start = Number.parseInt(el.getAttribute("data-sync-start") || "", 10);
+      const end = Number.parseInt(el.getAttribute("data-sync-end") || "", 10);
+      if (!Number.isInteger(start) || !Number.isInteger(end)) continue;
+      if (lineNum < start || lineNum > end) continue;
+      const priority = Number.parseInt(el.getAttribute("data-sync-priority") || "9", 10);
+      const span = end - start;
+      if (priority < bestPriority || (priority === bestPriority && span < bestSpan)) {
+        best = { el, start, end };
+        bestPriority = priority;
+        bestSpan = span;
+      }
+    }
+    return best;
   }
 
   function setCodeHidden(hidden) {
@@ -21438,7 +21457,7 @@ var CODE_GUIDE_SCRIPT = `
           setCodeHidden(false);
         }
         const host = jumpBtn.closest("[data-sync-start]");
-        highlightAndScrollCode(start, end, true, host);
+        highlightCodeRange(start, end, true, host);
       }
       return;
     }
@@ -21465,6 +21484,46 @@ var CODE_GUIDE_SCRIPT = `
         document.body.removeChild(ta);
         finish();
       }
+      return;
+    }
+
+    const selection = window.getSelection();
+    if (selection && selection.toString().length > 0) {
+      return;
+    }
+
+    const codeRow = target.closest("tr.cg-line[data-line]");
+    if (codeRow) {
+      const lineNum = Number.parseInt(codeRow.getAttribute("data-line") || "", 10);
+      if (Number.isInteger(lineNum)) {
+        const match = findBestGuideBlock(lineNum);
+        if (match) {
+          let parentDetails = match.el.closest("details");
+          while (parentDetails) {
+            parentDetails.open = true;
+            parentDetails = parentDetails.parentElement ? parentDetails.parentElement.closest("details") : null;
+          }
+          if (isNarrowViewport()) {
+            switchMobileTab("guide");
+          }
+          highlightCodeRange(match.start, match.end, false, match.el);
+          match.el.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          highlightCodeRange(lineNum, lineNum, false, null);
+        }
+      }
+      return;
+    }
+
+    if (!target.closest("a, summary, button, input, textarea")) {
+      const syncBlock = target.closest("[data-sync-start][data-sync-end]");
+      if (syncBlock) {
+        const start = Number.parseInt(syncBlock.getAttribute("data-sync-start") || "", 10);
+        const end = Number.parseInt(syncBlock.getAttribute("data-sync-end") || "", 10);
+        if (Number.isInteger(start) && Number.isInteger(end)) {
+          highlightCodeRange(start, end, !isNarrowViewport(), syncBlock);
+        }
+      }
     }
   });
 
@@ -21479,15 +21538,11 @@ var CODE_GUIDE_SCRIPT = `
       setCodeHidden(!layout.classList.contains("is-code-hidden"));
     });
   }
-  if (syncBtn) {
-    syncBtn.addEventListener("click", () => {
-      autoSyncEnabled = !autoSyncEnabled;
-      syncBtn.classList.toggle("is-on", autoSyncEnabled);
-      const onLabel = syncBtn.getAttribute("data-on-label") || "Auto-sync: ON";
-      const offLabel = syncBtn.getAttribute("data-off-label") || "Auto-sync: OFF";
-      syncBtn.textContent = autoSyncEnabled ? onLabel : offLabel;
-    });
-  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      clearHighlights();
+    }
+  });
   if (themeBtn) {
     themeBtn.addEventListener("click", () => {
       const meta = document.querySelector('meta[name="color-scheme"]');
@@ -21527,25 +21582,6 @@ var CODE_GUIDE_SCRIPT = `
       { rootMargin: "-18% 0px -70% 0px", threshold: 0 },
     );
     sections.forEach((sec) => tocObserver.observe(sec));
-  }
-
-  const syncBlocks = Array.from(document.querySelectorAll("[data-sync-start][data-sync-end]"));
-  if ("IntersectionObserver" in window && syncBlocks.length > 0) {
-    const syncObserver = new IntersectionObserver(
-      (entries) => {
-        if (!autoSyncEnabled || isNarrowViewport()) return;
-        if (layout && layout.classList.contains("is-code-hidden")) return;
-        const visible = entries.find((e) => e.isIntersecting);
-        if (!visible) return;
-        const start = Number.parseInt(visible.target.getAttribute("data-sync-start") || "", 10);
-        const end = Number.parseInt(visible.target.getAttribute("data-sync-end") || "", 10);
-        if (Number.isInteger(start) && Number.isInteger(end)) {
-          highlightAndScrollCode(start, end, true, visible.target);
-        }
-      },
-      { rootMargin: "-14% 0px -68% 0px", threshold: 0 },
-    );
-    syncBlocks.forEach((el) => syncObserver.observe(el));
   }
 })();
 `;
@@ -21699,7 +21735,7 @@ function renderCodeGuideHtml(packet, guide) {
         <h2 class="cg-h2">${escapeHtml(section2Title)}</h2>
         <ol class="cg-algo-list">
           ${guide.algorithm.map(
-    (a) => `<li class="cg-algo-item"${syncAttrs(a.lineRange)}>
+    (a) => `<li class="cg-algo-item"${syncAttrs(a.lineRange, 4)}>
             <span>${escapeHtml(a.summary)}</span>
             ${renderLineLink(a.lineRange)}
           </li>`
@@ -21796,7 +21832,6 @@ function renderCodeGuideHtml(packet, guide) {
           <span id="cg-active-range" class="cg-code-status" data-empty-label="${escapeHtml(labels.activeRangeNone)}">${escapeHtml(labels.activeRangeNone)}</span>
         </div>
         <div class="cg-code-header-right">
-          <button type="button" id="cg-sync-toggle" class="cg-btn cg-btn-sm is-on cg-desktop-only" data-on-label="${escapeHtml(labels.autoSyncOn)}" data-off-label="${escapeHtml(labels.autoSyncOff)}">${escapeHtml(labels.autoSyncOn)}</button>
           <button type="button" id="cg-clear-highlight" class="cg-btn cg-btn-sm">${escapeHtml(labels.clearHighlight)}</button>
         </div>
       </div>
