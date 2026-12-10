@@ -1,7 +1,7 @@
 {
   "name": "intent-diff",
   "displayName": "intent-diff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local pre-push review toolkit with decoupled Author Brief (intent-diff) and Independent Review (intent-diff-review) workflows rendered into a single-file HTML report.",
   "repository": "https://github.com/tonny-lec/intent-diff",
   "suggestedPrompts": [

@@ -20,6 +20,14 @@ import type {
 } from "../domain/review-schema.js";
 import { renderChangeMapSvg } from "./change-map.js";
 import { CLIENT_SCRIPT } from "./client-script.js";
+import {
+  renderChangedFilesSection,
+  renderDiffFileSidebar,
+  renderDiffstatBar,
+  renderFileStats,
+  renderStatusBadge,
+  renderStatusBreakdownLine,
+} from "./file-summary.js";
 import { escapeHtml, serializeJsonForScript } from "./html-escape.js";
 import { REPORT_CSS } from "./styles.js";
 
@@ -280,13 +288,11 @@ function renderGroupFile(
   <summary class="file-header">
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
+      ${renderStatusBadge(file.status)}
       <strong>${escapeHtml(pathLabel)}</strong>
       <span class="muted">${escapeHtml(file.status)}</span>
     </div>
-    <div>
-      <span class="stat-add">+${file.additions}</span>
-      <span class="stat-del">-${file.deletions}</span>
-    </div>
+    ${renderFileStats(file)}
   </summary>
   ${noteBanner}
   ${body}
@@ -494,10 +500,23 @@ export function renderHtmlReport(
     review !== undefined ? groupRiskById : undefined,
   );
 
+  const statusBreakdown = renderStatusBreakdownLine(packet.files);
+  const changedFilesSection = renderChangedFilesSection(
+    packet,
+    sortedGroups,
+    review,
+  );
+  const diffSidebarHtml = renderDiffFileSidebar(packet, sortedGroups, review);
+
   const tocItems = [
     `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
     ...(sortedGroups.length > 0
       ? [`<a class="toc-link" href="#sec-map">Change Map</a>`]
+      : []),
+    ...(packet.files.length > 0
+      ? [
+          `<a class="toc-link" href="#sec-files"><span>Changed Files</span><span class="toc-count">${packet.files.length}</span></a>`,
+        ]
       : []),
     ...(review !== undefined
       ? [
@@ -640,9 +659,9 @@ export function renderHtmlReport(
       <ul class="mechanical-list">
         ${mechanicalFiles
           .map(
-            (f) => `<li>
-          <span><strong>${escapeHtml(f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
-          <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
+            (f) => `<li data-mechanical-file="${escapeHtml(f.path)}">
+          <span class="mechanical-file-main">${renderStatusBadge(f.status)} <strong>${escapeHtml(f.oldPath !== null ? `${f.oldPath} → ${f.path}` : f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
+          <span class="file-stat-wrap"><span class="stat-add">+${f.additions}</span><span class="stat-del">-${f.deletions}</span>${renderDiffstatBar(f.additions, f.deletions)}</span>
         </li>`,
           )
           .join("\n        ")}
@@ -724,6 +743,7 @@ export function renderHtmlReport(
         <p class="doc-lead">${escapeHtml(brief.summary.overview)}</p>
         <div class="doc-meta-line">
           <span><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
+          ${statusBreakdown.length > 0 ? `<span>·</span>\n          <span>${statusBreakdown}</span>` : ""}
           <span>·</span>
           <span id="brief-progress-text">0 / ${sortedGroups.length} groups reviewed</span>
           <span>·</span>
@@ -732,6 +752,7 @@ export function renderHtmlReport(
       </section>
 
       ${changeMapSection}
+      ${changedFilesSection}
       ${actionNeededSection}
 
       <section id="sec-intents" class="doc-section">
@@ -784,6 +805,7 @@ export function renderHtmlReport(
   <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
     <div class="diff-toolbar">
       <div class="toolbar-group">
+        <button id="toggle-sidebar-btn" type="button" class="btn btn-sm" aria-expanded="true" aria-controls="diff-file-sidebar">Hide Files</button>
         <span class="muted" style="margin-right:2px;">Jump:</span>
         ${jumpPillsHtml}
       </div>
@@ -799,8 +821,13 @@ export function renderHtmlReport(
       </div>
     </div>
 
-    ${groupsHtml}
-    ${mechanicalSection}
+    <div id="diff-layout" class="diff-layout">
+      ${diffSidebarHtml}
+      <div class="diff-main">
+        ${groupsHtml}
+        ${mechanicalSection}
+      </div>
+    </div>
   </main>
 
   <dialog id="feedback-dialog" closedby="any" aria-labelledby="feedback-dialog-title">

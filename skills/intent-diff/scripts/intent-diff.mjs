@@ -21464,6 +21464,7 @@ var CLIENT_SCRIPT = `
       activeTab: "brief",
       reviewedGroups: {},
       collapsedFiles: {},
+      sidebarCollapsed: false,
       intentDecisions: {},
       intentNotes: {},
       riskTriage,
@@ -21483,6 +21484,7 @@ var CLIENT_SCRIPT = `
         activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
+        sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
         intentDecisions: parsed.intentDecisions || {},
         intentNotes: parsed.intentNotes || {},
         riskTriage: parsed.riskTriage || {},
@@ -21665,6 +21667,7 @@ var CLIENT_SCRIPT = `
       saveState(state);
       updateProgress();
       applyFilters();
+      syncSidebarReviewed();
     });
   }
   updateProgress();
@@ -21798,13 +21801,186 @@ var CLIENT_SCRIPT = `
     });
   }
 
+  // Brief Changed Files (status filter + Path/Groups view switcher)
+  let activeBriefStatus = "all";
+  let activeBriefFilesView = "path";
+  const briefFilesSection = document.getElementById("sec-files");
+  const briefFilesEmpty = document.getElementById("brief-files-empty");
+
+  function applyBriefFileFilters() {
+    if (!briefFilesSection) return;
+    const rows = Array.from(briefFilesSection.querySelectorAll(".changed-file-row[data-file-status]"));
+    for (const row of rows) {
+      const status = row.getAttribute("data-file-status");
+      const hidden = activeBriefStatus !== "all" && status !== activeBriefStatus;
+      row.classList.toggle("hidden-by-filter", hidden);
+    }
+
+    for (const groupBox of briefFilesSection.querySelectorAll(".changed-file-group")) {
+      const anyVisible = Array.from(groupBox.querySelectorAll(".changed-file-row")).some(
+        (r) => !r.classList.contains("hidden-by-filter")
+      );
+      groupBox.classList.toggle("hidden-by-filter", !anyVisible);
+    }
+
+    const mechBox = briefFilesSection.querySelector("[data-brief-mechanical]");
+    let mechVisible = false;
+    if (mechBox) {
+      mechVisible = Array.from(mechBox.querySelectorAll(".changed-file-row")).some(
+        (r) => !r.classList.contains("hidden-by-filter")
+      );
+      mechBox.classList.toggle("hidden-by-filter", !mechVisible);
+    }
+
+    const activePanel = briefFilesSection.querySelector(
+      '.changed-files-panel[data-files-view-panel="' + CSS.escape(activeBriefFilesView) + '"]'
+    );
+    const panelVisible = activePanel
+      ? Array.from(activePanel.querySelectorAll(".changed-file-row")).some(
+          (r) => !r.classList.contains("hidden-by-filter")
+        )
+      : false;
+
+    if (briefFilesEmpty) {
+      briefFilesEmpty.classList.toggle("hidden-by-filter", panelVisible || mechVisible);
+    }
+  }
+
+  for (const btn of document.querySelectorAll("[data-files-view]")) {
+    btn.addEventListener("click", () => {
+      activeBriefFilesView = btn.getAttribute("data-files-view") || "path";
+      for (const sib of document.querySelectorAll("[data-files-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-files-view-panel]")) {
+        const isTarget = panel.getAttribute("data-files-view-panel") === activeBriefFilesView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  for (const chip of document.querySelectorAll("[data-status-filter]")) {
+    chip.addEventListener("click", () => {
+      activeBriefStatus = chip.getAttribute("data-status-filter") || "all";
+      for (const sib of document.querySelectorAll("[data-status-filter]")) {
+        sib.setAttribute("aria-pressed", sib === chip ? "true" : "false");
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  // Code Diff file tree sidebar (toggle, search, Tree/Groups, reviewed sync)
+  const diffLayout = document.getElementById("diff-layout");
+  const toggleSidebarBtn = document.getElementById("toggle-sidebar-btn");
+  const sidebarSearchInput = document.getElementById("sidebar-file-search");
+  const sidebarEmptyMsg = document.getElementById("sidebar-empty-msg");
+  let activeSidebarView = "tree";
+
+  function syncSidebarCollapsed() {
+    const collapsed = Boolean(state.sidebarCollapsed);
+    if (diffLayout) diffLayout.classList.toggle("is-sidebar-collapsed", collapsed);
+    if (toggleSidebarBtn) {
+      toggleSidebarBtn.textContent = collapsed ? "Show Files" : "Hide Files";
+      toggleSidebarBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+
+  if (toggleSidebarBtn) {
+    toggleSidebarBtn.addEventListener("click", () => {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      saveState(state);
+      syncSidebarCollapsed();
+    });
+  }
+  syncSidebarCollapsed();
+
+  function syncSidebarReviewed() {
+    for (const btn of document.querySelectorAll(".tree-file-btn[data-file-groups]")) {
+      const raw = btn.getAttribute("data-file-groups") || "";
+      const gids = raw.split(",").filter(Boolean);
+      const allReviewed = gids.length > 0 && gids.every((gid) => Boolean(state.reviewedGroups[gid]));
+      btn.classList.toggle("is-reviewed", allReviewed);
+    }
+    for (const dir of document.querySelectorAll("[data-sidebar-group]")) {
+      const gid = dir.getAttribute("data-sidebar-group");
+      dir.classList.toggle("is-reviewed", Boolean(gid && state.reviewedGroups[gid]));
+    }
+  }
+
+  function applySidebarSearch() {
+    const query = (sidebarSearchInput ? sidebarSearchInput.value : "").trim().toLowerCase();
+    const panels = Array.from(document.querySelectorAll("[data-sidebar-panel]"));
+
+    for (const panel of panels) {
+      const fileBtns = Array.from(panel.querySelectorAll(".tree-file-btn"));
+      for (const btn of fileBtns) {
+        const hay = btn.getAttribute("data-file-path-lower") || "";
+        const match = query.length === 0 || hay.includes(query);
+        btn.classList.toggle("hidden-by-filter", !match);
+      }
+
+      const dirs = Array.from(panel.querySelectorAll("details.tree-dir")).reverse();
+      for (const dir of dirs) {
+        const anyVisible = Array.from(dir.querySelectorAll(".tree-file-btn")).some(
+          (b) => !b.classList.contains("hidden-by-filter")
+        );
+        dir.classList.toggle("hidden-by-filter", !anyVisible);
+        if (query.length > 0 && anyVisible) {
+          dir.open = true;
+        }
+      }
+    }
+
+    if (sidebarEmptyMsg) {
+      const activePanel = document.querySelector(
+        '[data-sidebar-panel="' + CSS.escape(activeSidebarView) + '"]'
+      );
+      const anyVisible = activePanel
+        ? Array.from(activePanel.querySelectorAll(".tree-file-btn")).some(
+            (b) => !b.classList.contains("hidden-by-filter")
+          )
+        : false;
+      sidebarEmptyMsg.classList.toggle("hidden-by-filter", anyVisible);
+    }
+  }
+
+  if (sidebarSearchInput) {
+    sidebarSearchInput.addEventListener("input", applySidebarSearch);
+  }
+
+  for (const btn of document.querySelectorAll("[data-sidebar-view]")) {
+    btn.addEventListener("click", () => {
+      activeSidebarView = btn.getAttribute("data-sidebar-view") || "tree";
+      for (const sib of document.querySelectorAll("[data-sidebar-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-sidebar-panel]")) {
+        const isTarget = panel.getAttribute("data-sidebar-panel") === activeSidebarView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applySidebarSearch();
+    });
+  }
+
+  function setActiveSidebarFile(path, isMechanical) {
+    for (const btn of document.querySelectorAll(".tree-file-btn")) {
+      const btnPath = btn.getAttribute(isMechanical ? "data-jump-mechanical" : "data-jump-path");
+      btn.classList.toggle("is-active-file", btnPath === path);
+    }
+  }
+
   // Cross-tab jump links & Change Map SVG nodes
-  function findLineRows(path, side, line) {
+  function findLineRows(path, side, line, groupId) {
+    const scope = groupId
+      ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupId) + '"]')
+      : document;
+    const root = scope || document;
     const selector =
       side === "old"
         ? 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-old-line="' + String(line) + '"]'
         : 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-new-line="' + String(line) + '"]';
-    return Array.from(document.querySelectorAll(selector));
+    return Array.from(root.querySelectorAll(selector));
   }
 
   function ensureFileExpanded(el) {
@@ -21825,12 +22001,17 @@ var CLIENT_SCRIPT = `
       const path = link.getAttribute("data-jump-path");
       const side = link.getAttribute("data-jump-side");
       const lineRaw = link.getAttribute("data-jump-line");
+      const groupTarget = link.getAttribute("data-jump-group-target");
       if (!path) return;
       event.preventDefault();
       event.stopPropagation();
       setActiveTab("diff");
+      setActiveSidebarFile(path, false);
       if (side && lineRaw) {
-        const rows = findLineRows(path, side, Number(lineRaw));
+        let rows = findLineRows(path, side, Number(lineRaw), groupTarget);
+        if (rows.length === 0 && groupTarget) {
+          rows = findLineRows(path, side, Number(lineRaw), null);
+        }
         if (rows[0]) {
           const parentGroup = rows[0].closest("section.topic-group");
           if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
@@ -21839,12 +22020,41 @@ var CLIENT_SCRIPT = `
           return;
         }
       }
-      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
+      const targetGroup = groupTarget
+        ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupTarget) + '"]')
+        : null;
+      const fileEl =
+        (targetGroup &&
+          targetGroup.querySelector('[data-file-section="' + CSS.escape(path) + '"]')) ||
+        document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
       if (fileEl) {
         const parentGroup = fileEl.closest("section.topic-group");
         if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
         ensureFileExpanded(fileEl);
         fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        fileEl.classList.add("flash-target");
+        setTimeout(() => fileEl.classList.remove("flash-target"), 1600);
+      }
+    });
+  }
+
+  for (const link of document.querySelectorAll("[data-jump-mechanical]")) {
+    link.addEventListener("click", (event) => {
+      const path = link.getAttribute("data-jump-mechanical");
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveTab("diff");
+      setActiveSidebarFile(path, true);
+      const mechDetails = document.querySelector("#panel-diff .mechanical-details");
+      if (mechDetails) {
+        mechDetails.open = true;
+        const item = mechDetails.querySelector('li[data-mechanical-file="' + CSS.escape(path) + '"]');
+        if (item) {
+          flashTarget(item);
+        } else {
+          mechDetails.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     });
   }
@@ -22227,9 +22437,495 @@ var CLIENT_SCRIPT = `
 
   setActiveTab(state.activeTab);
   applyFilters();
+  applyBriefFileFilters();
+  syncSidebarReviewed();
+  applySidebarSearch();
   updateFeedbackButtonCount();
 })();
 `;
+
+// src/render/file-summary.ts
+var FILE_STATUS_ORDER = [
+  "added",
+  "modified",
+  "deleted",
+  "renamed"
+];
+var STATUS_LETTER = {
+  added: "A",
+  modified: "M",
+  deleted: "D",
+  renamed: "R"
+};
+function compareStrings(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function splitPathParts(filePath) {
+  const idx = filePath.lastIndexOf("/");
+  if (idx === -1) {
+    return { dir: "", base: filePath };
+  }
+  return {
+    dir: filePath.slice(0, idx + 1),
+    base: filePath.slice(idx + 1)
+  };
+}
+function renderSplitFilePath(file2) {
+  const { dir, base } = splitPathParts(file2.path);
+  const renamePrefix = file2.oldPath !== null ? `<span class="rename-arrow">${escapeHtml(file2.oldPath)} &rarr; </span>` : "";
+  const dirPart = dir.length > 0 ? `<span class="changed-file-dir">${escapeHtml(dir)}</span>` : "";
+  return `${renamePrefix}${dirPart}<span class="changed-file-name">${escapeHtml(base)}</span>`;
+}
+function countFileStatuses(files) {
+  const counts = {
+    added: 0,
+    modified: 0,
+    deleted: 0,
+    renamed: 0
+  };
+  for (const file2 of files) {
+    counts[file2.status] += 1;
+  }
+  return counts;
+}
+function renderStatusBadge(status) {
+  const letter = STATUS_LETTER[status];
+  return `<span class="status-badge status-${status}" title="${status}" aria-label="${status}">${letter}</span>`;
+}
+function renderStatusBreakdownLine(files) {
+  if (files.length === 0) {
+    return "";
+  }
+  const counts = countFileStatuses(files);
+  const parts = [];
+  for (const status of FILE_STATUS_ORDER) {
+    const count = counts[status];
+    if (count > 0) {
+      parts.push(
+        `<span class="status-count status-count-${status}">${count} ${status}</span>`
+      );
+    }
+  }
+  return parts.join(" \xB7 ");
+}
+function computeDiffstatBlocks(additions, deletions, totalBlocks = 5) {
+  const safeAdd = Math.max(0, additions);
+  const safeDel = Math.max(0, deletions);
+  const total = safeAdd + safeDel;
+  if (total === 0) {
+    return { addBlocks: 0, delBlocks: 0, neutralBlocks: totalBlocks };
+  }
+  if (total <= totalBlocks) {
+    return {
+      addBlocks: safeAdd,
+      delBlocks: safeDel,
+      neutralBlocks: totalBlocks - total
+    };
+  }
+  if (safeAdd > 0 && safeDel > 0) {
+    const addBlocks = Math.max(
+      1,
+      Math.min(totalBlocks - 1, Math.round(safeAdd / total * totalBlocks))
+    );
+    return {
+      addBlocks,
+      delBlocks: totalBlocks - addBlocks,
+      neutralBlocks: 0
+    };
+  }
+  if (safeAdd > 0) {
+    return { addBlocks: totalBlocks, delBlocks: 0, neutralBlocks: 0 };
+  }
+  return { addBlocks: 0, delBlocks: totalBlocks, neutralBlocks: 0 };
+}
+function renderDiffstatBar(additions, deletions) {
+  const { addBlocks, delBlocks, neutralBlocks } = computeDiffstatBlocks(
+    additions,
+    deletions
+  );
+  const blocks = [];
+  for (let i = 0; i < addBlocks; i += 1) {
+    blocks.push(`<span class="diffstat-block diffstat-add"></span>`);
+  }
+  for (let i = 0; i < delBlocks; i += 1) {
+    blocks.push(`<span class="diffstat-block diffstat-del"></span>`);
+  }
+  for (let i = 0; i < neutralBlocks; i += 1) {
+    blocks.push(`<span class="diffstat-block diffstat-neutral"></span>`);
+  }
+  return `<span class="diffstat-bar" aria-hidden="true">${blocks.join("")}</span>`;
+}
+function renderFileStats(file2) {
+  if (file2.isBinary && file2.additions === 0 && file2.deletions === 0) {
+    return `<span class="file-stat-wrap"><span class="muted">binary</span>${renderDiffstatBar(0, 0)}</span>`;
+  }
+  return `<span class="file-stat-wrap"><span class="stat-add">+${file2.additions}</span><span class="stat-del">-${file2.deletions}</span>${renderDiffstatBar(file2.additions, file2.deletions)}</span>`;
+}
+function finalizeTreeDir(node2, isRoot) {
+  const sortedDirs = [...node2.dirs.values()].map((child) => finalizeTreeDir(child, false)).sort((a, b) => compareStrings(a.name, b.name));
+  const sortedFiles = [...node2.files].sort((a, b) => {
+    const baseCmp = compareStrings(
+      splitPathParts(a.path).base,
+      splitPathParts(b.path).base
+    );
+    return baseCmp !== 0 ? baseCmp : compareStrings(a.path, b.path);
+  });
+  if (!isRoot && sortedDirs.length === 1 && sortedFiles.length === 0) {
+    const onlyChild = sortedDirs[0];
+    if (onlyChild !== void 0) {
+      return {
+        kind: "dir",
+        name: `${node2.name}/${onlyChild.name}`,
+        fullPath: onlyChild.fullPath,
+        dirs: onlyChild.dirs,
+        files: onlyChild.files
+      };
+    }
+  }
+  return {
+    kind: "dir",
+    name: node2.name,
+    fullPath: node2.fullPath,
+    dirs: sortedDirs,
+    files: sortedFiles
+  };
+}
+function buildCompressedFileTree(files) {
+  const root = {
+    name: "",
+    fullPath: "",
+    dirs: /* @__PURE__ */ new Map(),
+    files: []
+  };
+  for (const file2 of files) {
+    const segments = file2.path.split("/").filter((s) => s.length > 0);
+    if (segments.length <= 1) {
+      root.files.push(file2);
+      continue;
+    }
+    let cursor = root;
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      const seg = segments[i];
+      if (seg === void 0) {
+        continue;
+      }
+      let next = cursor.dirs.get(seg);
+      if (next === void 0) {
+        next = {
+          name: seg,
+          fullPath: cursor.fullPath.length > 0 ? `${cursor.fullPath}/${seg}` : seg,
+          dirs: /* @__PURE__ */ new Map(),
+          files: []
+        };
+        cursor.dirs.set(seg, next);
+      }
+      cursor = next;
+    }
+    cursor.files.push(file2);
+  }
+  return finalizeTreeDir(root, true);
+}
+function buildFileMetadataIndex(packet, sortedGroups, review) {
+  const fileByPath = /* @__PURE__ */ new Map();
+  for (const file2 of packet.files) {
+    fileByPath.set(file2.path, file2);
+  }
+  const groupsByPath = /* @__PURE__ */ new Map();
+  const notesByPath = /* @__PURE__ */ new Map();
+  for (const group of sortedGroups) {
+    const seenInGroup = /* @__PURE__ */ new Set();
+    for (const ref of group.files) {
+      if (!seenInGroup.has(ref.path)) {
+        seenInGroup.add(ref.path);
+        const list = groupsByPath.get(ref.path);
+        if (list === void 0) {
+          groupsByPath.set(ref.path, [group]);
+        } else {
+          list.push(group);
+        }
+      }
+      const trimmedNote = ref.note?.trim();
+      if (trimmedNote !== void 0 && trimmedNote.length > 0) {
+        const notes = notesByPath.get(ref.path);
+        if (notes === void 0) {
+          notesByPath.set(ref.path, [trimmedNote]);
+        } else if (!notes.includes(trimmedNote)) {
+          notes.push(trimmedNote);
+        }
+      }
+    }
+  }
+  const findingPaths = /* @__PURE__ */ new Set();
+  if (review !== void 0) {
+    for (const comment of review.comments) {
+      findingPaths.add(comment.path);
+    }
+    for (const risk of review.risks) {
+      for (const anchor2 of risk.evidence) {
+        findingPaths.add(anchor2.path);
+      }
+    }
+  }
+  return { fileByPath, groupsByPath, notesByPath, findingPaths };
+}
+function renderGroupChips(groups) {
+  if (groups === void 0 || groups.length === 0) {
+    return "";
+  }
+  return groups.map(
+    (g) => `<span class="group-chip" title="${escapeHtml(`#${g.order} ${g.title}`)}">#${g.order}</span>`
+  ).join("");
+}
+function renderChangedFileRow(file2, options) {
+  const jumpAttr = options.isMechanical ? `data-jump-mechanical="${escapeHtml(file2.path)}"` : `data-jump-path="${escapeHtml(file2.path)}"${options.jumpGroupId !== void 0 ? ` data-jump-group-target="${escapeHtml(options.jumpGroupId)}"` : ""}`;
+  const rowClass = options.isMechanical ? "changed-file-row changed-file-row-mechanical" : "changed-file-row";
+  const reasonTag = options.isMechanical ? `<span class="muted">(${escapeHtml(file2.categoryReason)})</span>` : "";
+  const findingDot = options.hasFinding ? `<span class="tree-finding-dot" title="Has review finding" aria-label="Has review finding"></span>` : "";
+  const groupChips = renderGroupChips(options.groups);
+  const noteHtml = options.notes !== void 0 && options.notes.length > 0 ? `<div class="changed-file-note">${escapeHtml(options.notes.join(" / "))}</div>` : "";
+  return `<div class="${rowClass}" data-file-status="${file2.status}">
+  <button type="button" class="changed-file-link" ${jumpAttr}>
+    <span class="changed-file-main">
+      ${renderStatusBadge(file2.status)}
+      <span class="changed-file-path">${renderSplitFilePath(file2)}</span>
+      ${reasonTag}
+      ${groupChips}
+      ${findingDot}
+    </span>
+    ${renderFileStats(file2)}
+  </button>
+  ${noteHtml}
+</div>`;
+}
+function renderChangedFilesSection(packet, sortedGroups, review) {
+  if (packet.files.length === 0) {
+    return "";
+  }
+  const index = buildFileMetadataIndex(packet, sortedGroups, review);
+  const counts = countFileStatuses(packet.files);
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile).sort((a, b) => compareStrings(a.path, b.path));
+  const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f)).sort((a, b) => compareStrings(a.path, b.path));
+  const filterChips = [
+    `<button type="button" class="status-chip" data-status-filter="all" aria-pressed="true">All <span class="status-chip-count">${packet.files.length}</span></button>`,
+    ...FILE_STATUS_ORDER.filter((status) => counts[status] > 0).map(
+      (status) => `<button type="button" class="status-chip" data-status-filter="${status}" aria-pressed="false">${renderStatusBadge(status)} <span>${status}</span> <span class="status-chip-count">${counts[status]}</span></button>`
+    )
+  ].join("\n    ");
+  const pathRowsHtml = nonMechanicalFiles.length > 0 ? `<div class="changed-files-list">
+    ${nonMechanicalFiles.map(
+    (file2) => renderChangedFileRow(file2, {
+      groups: index.groupsByPath.get(file2.path),
+      notes: index.notesByPath.get(file2.path),
+      hasFinding: index.findingPaths.has(file2.path)
+    })
+  ).join("\n    ")}
+  </div>` : `<div class="muted">No non-mechanical files changed.</div>`;
+  const groupsHtml = sortedGroups.length > 0 ? sortedGroups.map((group) => {
+    const seenPaths = /* @__PURE__ */ new Set();
+    const groupFiles = [];
+    const notesByFile = /* @__PURE__ */ new Map();
+    for (const ref of group.files) {
+      const trimmedNote = ref.note?.trim();
+      if (trimmedNote !== void 0 && trimmedNote.length > 0) {
+        const list = notesByFile.get(ref.path) ?? [];
+        if (!list.includes(trimmedNote)) {
+          list.push(trimmedNote);
+        }
+        notesByFile.set(ref.path, list);
+      }
+      if (!seenPaths.has(ref.path)) {
+        seenPaths.add(ref.path);
+        const file2 = index.fileByPath.get(ref.path);
+        if (file2 !== void 0) {
+          groupFiles.push({ file: file2, notes: [] });
+        }
+      }
+    }
+    let additions = 0;
+    let deletions = 0;
+    const rowsHtml = groupFiles.map(({ file: file2 }) => {
+      additions += file2.additions;
+      deletions += file2.deletions;
+      return renderChangedFileRow(file2, {
+        notes: notesByFile.get(file2.path),
+        hasFinding: index.findingPaths.has(file2.path),
+        jumpGroupId: group.id
+      });
+    }).join("\n      ");
+    return `<div class="changed-file-group" data-changed-group-id="${escapeHtml(group.id)}">
+    <div class="changed-file-group-head">
+      <span><span class="group-num">#${group.order}</span> <strong>${escapeHtml(group.title)}</strong> <span class="muted">(${groupFiles.length} file${groupFiles.length === 1 ? "" : "s"})</span></span>
+      <span class="file-stat-wrap"><span class="stat-add">+${additions}</span><span class="stat-del">-${deletions}</span></span>
+    </div>
+    <div class="changed-files-list">
+      ${rowsHtml}
+    </div>
+  </div>`;
+  }).join("\n  ") : `<div class="muted">No topic groups defined.</div>`;
+  const mechanicalDisclosure = mechanicalFiles.length > 0 ? `<details class="brief-mechanical-details" data-brief-mechanical="true">
+    <summary>Mechanical / Low-Risk (${mechanicalFiles.length} file(s))</summary>
+    <div class="changed-files-list">
+      ${mechanicalFiles.map(
+    (file2) => renderChangedFileRow(file2, {
+      hasFinding: index.findingPaths.has(file2.path),
+      isMechanical: true
+    })
+  ).join("\n      ")}
+    </div>
+  </details>` : "";
+  return `<section id="sec-files" class="doc-section">
+  <div class="section-title-bar">
+    <div class="section-title-left">
+      <h2 class="doc-h2">Changed Files</h2>
+      <span class="doc-hint">${packet.files.length} file(s) \xB7 \u30AF\u30EA\u30C3\u30AF\u3067 Code Diff \u3078\u79FB\u52D5</span>
+    </div>
+    <div class="files-view-toggle" role="group" aria-label="Changed files ordering">
+      <button type="button" class="btn btn-sm" data-files-view="path" aria-pressed="true">Path</button>
+      <button type="button" class="btn btn-sm" data-files-view="groups" aria-pressed="false">Groups</button>
+    </div>
+  </div>
+  <div class="status-filter-bar" role="group" aria-label="Filter changed files by status">
+    ${filterChips}
+  </div>
+  <div class="changed-files-panel" data-files-view-panel="path">
+    ${pathRowsHtml}
+  </div>
+  <div class="changed-files-panel hidden-by-filter" data-files-view-panel="groups">
+    ${groupsHtml}
+  </div>
+  <div id="brief-files-empty" class="muted hidden-by-filter">No files match the selected status filter.</div>
+  ${mechanicalDisclosure}
+</section>`;
+}
+function renderSidebarFileButton(file2, options) {
+  const { base } = splitPathParts(file2.path);
+  const searchKey = (file2.oldPath !== null ? `${file2.oldPath} ${file2.path}` : file2.path).toLowerCase();
+  const tooltipBase = file2.oldPath !== null ? `${file2.oldPath} -> ${file2.path}` : file2.path;
+  const tooltip = `${tooltipBase} (${file2.status}, +${file2.additions} -${file2.deletions})`;
+  const jumpAttr = options.isMechanical ? `data-jump-mechanical="${escapeHtml(file2.path)}"` : `data-jump-path="${escapeHtml(file2.path)}"${options.jumpGroupId !== void 0 ? ` data-jump-group-target="${escapeHtml(options.jumpGroupId)}"` : ""}`;
+  const groupsAttr = options.groupIds.length > 0 ? ` data-file-groups="${escapeHtml(options.groupIds.join(","))}"` : "";
+  const findingDot = options.hasFinding ? `<span class="tree-finding-dot" title="Has review finding" aria-label="Has review finding"></span>` : "";
+  const statText = file2.isBinary && file2.additions === 0 && file2.deletions === 0 ? `<span class="tree-file-stats muted">bin</span>` : `<span class="tree-file-stats"><span class="stat-add">+${file2.additions}</span><span class="stat-del">-${file2.deletions}</span></span>`;
+  return `<button type="button" class="tree-file-btn" ${jumpAttr} data-file-path-lower="${escapeHtml(searchKey)}"${groupsAttr} title="${escapeHtml(tooltip)}">
+  <span class="tree-file-main">
+    ${renderStatusBadge(file2.status)}
+    <span class="tree-file-name">${escapeHtml(base)}</span>
+    ${findingDot}
+  </span>
+  <span class="tree-file-right">
+    ${statText}
+    <span class="tree-reviewed-mark" aria-hidden="true">&#10003;</span>
+  </span>
+</button>`;
+}
+function renderTreeDirChildren(node2, index) {
+  const dirsHtml = node2.dirs.map(
+    (dir) => `<details class="tree-dir" open>
+  <summary class="tree-dir-summary">
+    <span class="tree-caret" aria-hidden="true"></span>
+    <span class="tree-dir-name">${escapeHtml(dir.name)}</span>
+  </summary>
+  <div class="tree-children">
+    ${renderTreeDirChildren(dir, index)}
+  </div>
+</details>`
+  ).join("\n");
+  const filesHtml = node2.files.map((file2) => {
+    const groupIds = (index.groupsByPath.get(file2.path) ?? []).map(
+      (g) => g.id
+    );
+    return renderSidebarFileButton(file2, {
+      groupIds,
+      hasFinding: index.findingPaths.has(file2.path)
+    });
+  }).join("\n");
+  if (dirsHtml.length > 0 && filesHtml.length > 0) {
+    return `${dirsHtml}
+${filesHtml}`;
+  }
+  return dirsHtml || filesHtml;
+}
+function renderDiffFileSidebar(packet, sortedGroups, review) {
+  const index = buildFileMetadataIndex(packet, sortedGroups, review);
+  const counts = countFileStatuses(packet.files);
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
+  const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f)).sort((a, b) => compareStrings(a.path, b.path));
+  const miniCounts = FILE_STATUS_ORDER.filter((s) => counts[s] > 0).map(
+    (s) => `<span class="status-count status-count-${s}">${STATUS_LETTER[s]}:${counts[s]}</span>`
+  ).join(" ");
+  const treeRoot = buildCompressedFileTree(nonMechanicalFiles);
+  const treeContent = renderTreeDirChildren(treeRoot, index);
+  const mechanicalDirHtml = mechanicalFiles.length > 0 ? `<details class="tree-dir tree-mechanical-dir">
+  <summary class="tree-dir-summary">
+    <span class="tree-caret" aria-hidden="true"></span>
+    <span class="tree-dir-name">Mechanical (${mechanicalFiles.length})</span>
+  </summary>
+  <div class="tree-children">
+    ${mechanicalFiles.map(
+    (file2) => renderSidebarFileButton(file2, {
+      groupIds: [],
+      hasFinding: index.findingPaths.has(file2.path),
+      isMechanical: true
+    })
+  ).join("\n    ")}
+  </div>
+</details>` : "";
+  const groupsPanelHtml = sortedGroups.map((group) => {
+    const seenPaths = /* @__PURE__ */ new Set();
+    const buttons = [];
+    for (const ref of group.files) {
+      if (seenPaths.has(ref.path)) {
+        continue;
+      }
+      seenPaths.add(ref.path);
+      const file2 = index.fileByPath.get(ref.path);
+      if (file2 === void 0) {
+        continue;
+      }
+      buttons.push(
+        renderSidebarFileButton(file2, {
+          groupIds: [group.id],
+          hasFinding: index.findingPaths.has(file2.path),
+          jumpGroupId: group.id
+        })
+      );
+    }
+    return `<details class="tree-dir" data-sidebar-group="${escapeHtml(group.id)}" open>
+  <summary class="tree-dir-summary">
+    <span class="tree-caret" aria-hidden="true"></span>
+    <span class="tree-dir-name">#${group.order} ${escapeHtml(group.title)}</span>
+    <span class="tree-reviewed-mark" aria-hidden="true">&#10003;</span>
+  </summary>
+  <div class="tree-children">
+    ${buttons.join("\n    ")}
+  </div>
+</details>`;
+  }).join("\n");
+  return `<aside id="diff-file-sidebar" class="diff-sidebar" aria-label="Changed files navigation">
+  <div class="sidebar-head">
+    <div class="sidebar-title-row">
+      <strong class="sidebar-title">Files (${packet.files.length})</strong>
+      <div class="sidebar-mini-counts">${miniCounts}</div>
+    </div>
+    <input id="sidebar-file-search" type="search" class="sidebar-search-input" placeholder="Filter files..." aria-label="Filter changed files">
+    <div class="sidebar-view-toggle" role="group" aria-label="Sidebar view">
+      <button type="button" class="btn btn-sm" data-sidebar-view="tree" aria-pressed="true">Tree</button>
+      <button type="button" class="btn btn-sm" data-sidebar-view="groups" aria-pressed="false">Groups</button>
+    </div>
+  </div>
+  <div class="sidebar-body">
+    <div data-sidebar-panel="tree">
+      ${treeContent}
+      ${mechanicalDirHtml}
+    </div>
+    <div data-sidebar-panel="groups" class="hidden-by-filter">
+      ${groupsPanelHtml.length > 0 ? groupsPanelHtml : `<div class="muted" style="padding:4px 6px;">No topic groups.</div>`}
+      ${mechanicalDirHtml}
+    </div>
+    <div id="sidebar-empty-msg" class="sidebar-empty hidden-by-filter">No matching files.</div>
+  </div>
+</aside>`;
+}
 
 // src/render/styles.ts
 var REPORT_CSS = `
@@ -22522,6 +23218,12 @@ code {
   color: var(--danger);
 }
 
+.toc-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 @media (max-width: 900px) {
   .editorial-shell {
     grid-template-columns: 1fr;
@@ -22600,6 +23302,13 @@ code {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.section-title-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .doc-h2 {
@@ -22940,7 +23649,7 @@ code {
 
 /* Code Diff Tab */
 .container-wide {
-  max-width: 1180px;
+  max-width: 1380px;
   margin: 0 auto;
   padding: 24px 20px 48px;
   display: grid;
@@ -23334,9 +24043,23 @@ details.file-block[open] > summary .file-chevron {
 .mechanical-list li {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  padding-top: 6px;
+  padding: 6px 4px 0;
   border-top: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.mechanical-file-main {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mechanical-list li.flash-target {
+  background: var(--highlight);
 }
 
 .empty-note {
@@ -23407,6 +24130,515 @@ dialog::backdrop {
 .hidden-by-tab,
 .hidden-by-filter {
   display: none !important;
+}
+
+/* GitHub-style Status Badges & 5-Block Diffstat */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  border: 1px solid transparent;
+}
+
+.status-added {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.status-modified {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.status-deleted {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.status-renamed {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.status-count {
+  font-weight: 600;
+}
+
+.status-count-added { color: var(--ok); }
+.status-count-modified { color: var(--warn); }
+.status-count-deleted { color: var(--danger); }
+.status-count-renamed { color: var(--accent); }
+
+.file-stat-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.diffstat-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.diffstat-block {
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  display: inline-block;
+}
+
+.diffstat-add { background: var(--ok); }
+.diffstat-del { background: var(--danger); }
+.diffstat-neutral { background: var(--border-strong); opacity: 0.45; }
+
+/* Brief Changed Files Section */
+.files-view-toggle,
+.sidebar-view-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.files-view-toggle .btn,
+.sidebar-view-toggle .btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+}
+
+.files-view-toggle .btn[aria-pressed="true"],
+.sidebar-view-toggle .btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.status-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-chip:hover {
+  color: var(--text);
+  background: var(--surface-subtle);
+}
+
+.status-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.status-chip-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.changed-files-list {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.changed-file-row {
+  border-top: 1px solid var(--border);
+}
+
+.changed-file-row:first-child {
+  border-top: none;
+}
+
+.changed-file-link {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 7px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.changed-file-link:hover {
+  background: var(--surface-subtle);
+}
+
+.changed-file-main {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.changed-file-path {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+.changed-file-dir {
+  color: var(--text-muted);
+}
+
+.changed-file-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rename-arrow {
+  color: var(--text-muted);
+}
+
+.group-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.changed-file-note {
+  padding: 0 12px 7px 37px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.changed-file-group {
+  margin-bottom: 10px;
+}
+
+.changed-file-group:last-child {
+  margin-bottom: 0;
+}
+
+.changed-file-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 6px;
+  font-size: 12.5px;
+}
+
+.brief-mechanical-details {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.brief-mechanical-details > summary {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.brief-mechanical-details[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.brief-mechanical-details .changed-files-list {
+  border: none;
+  border-radius: 0;
+}
+
+/* Code Diff 2-Pane Layout & Sidebar */
+.diff-layout {
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.diff-layout.is-sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.diff-layout.is-sidebar-collapsed .diff-sidebar {
+  display: none;
+}
+
+.diff-main {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.diff-sidebar {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 88px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.sidebar-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+}
+
+.sidebar-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sidebar-title {
+  font-size: 12.5px;
+}
+
+.sidebar-mini-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.sidebar-search-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.sidebar-view-toggle {
+  justify-self: start;
+}
+
+.sidebar-body {
+  padding: 8px 6px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+
+.tree-dir {
+  display: block;
+}
+
+.tree-dir-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.tree-dir-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tree-dir-summary:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.tree-caret {
+  width: 10px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.12s ease;
+}
+
+.tree-caret::before {
+  content: "\\25B8";
+}
+
+.tree-dir[open] > summary .tree-caret {
+  transform: rotate(90deg);
+}
+
+.tree-dir-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.tree-children {
+  padding-left: 12px;
+  display: grid;
+  gap: 1px;
+}
+
+.tree-file-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tree-file-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.tree-file-btn.is-active-file {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tree-file-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tree-file-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-file-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tree-file-stats {
+  display: inline-flex;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.tree-finding-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex-shrink: 0;
+}
+
+.tree-reviewed-mark {
+  display: none;
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tree-file-btn.is-reviewed .tree-reviewed-mark,
+.tree-dir.is-reviewed > summary .tree-reviewed-mark {
+  display: inline;
+}
+
+.tree-file-btn.is-reviewed .tree-file-name {
+  opacity: 0.65;
+}
+
+.tree-mechanical-dir {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.file-block.flash-target > summary.file-header {
+  background: var(--highlight);
+}
+
+@media (max-width: 980px) {
+  .diff-layout {
+    grid-template-columns: 1fr;
+  }
+  .diff-sidebar {
+    position: static;
+    max-height: 320px;
+  }
 }
 `;
 
@@ -23572,13 +24804,11 @@ function renderGroupFile(groupId, file2, hunkIds, note, annotationMap, commentMa
   <summary class="file-header">
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
+      ${renderStatusBadge(file2.status)}
       <strong>${escapeHtml(pathLabel)}</strong>
       <span class="muted">${escapeHtml(file2.status)}</span>
     </div>
-    <div>
-      <span class="stat-add">+${file2.additions}</span>
-      <span class="stat-del">-${file2.deletions}</span>
-    </div>
+    ${renderFileStats(file2)}
   </summary>
   ${noteBanner}
   ${body}
@@ -23735,9 +24965,19 @@ function renderHtmlReport(packet, brief, briefHash, review) {
     fileByPath,
     review !== void 0 ? groupRiskById : void 0
   );
+  const statusBreakdown = renderStatusBreakdownLine(packet.files);
+  const changedFilesSection = renderChangedFilesSection(
+    packet,
+    sortedGroups,
+    review
+  );
+  const diffSidebarHtml = renderDiffFileSidebar(packet, sortedGroups, review);
   const tocItems = [
     `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
     ...sortedGroups.length > 0 ? [`<a class="toc-link" href="#sec-map">Change Map</a>`] : [],
+    ...packet.files.length > 0 ? [
+      `<a class="toc-link" href="#sec-files"><span>Changed Files</span><span class="toc-count">${packet.files.length}</span></a>`
+    ] : [],
     ...review !== void 0 ? [
       `<a class="toc-link" href="#sec-actions"><span>Action Needed</span>${review.risks.length > 0 ? `<span class="toc-badge">${review.risks.length}</span>` : ""}</a>`
     ] : [],
@@ -23830,9 +25070,9 @@ function renderHtmlReport(packet, brief, briefHash, review) {
       <summary>Mechanical / Low-Risk Changes (${mechanicalFiles.length} file(s) omitted from reading order)</summary>
       <ul class="mechanical-list">
         ${mechanicalFiles.map(
-    (f) => `<li>
-          <span><strong>${escapeHtml(f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
-          <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
+    (f) => `<li data-mechanical-file="${escapeHtml(f.path)}">
+          <span class="mechanical-file-main">${renderStatusBadge(f.status)} <strong>${escapeHtml(f.oldPath !== null ? `${f.oldPath} \u2192 ${f.path}` : f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
+          <span class="file-stat-wrap"><span class="stat-add">+${f.additions}</span><span class="stat-del">-${f.deletions}</span>${renderDiffstatBar(f.additions, f.deletions)}</span>
         </li>`
   ).join("\n        ")}
       </ul>
@@ -23906,6 +25146,8 @@ function renderHtmlReport(packet, brief, briefHash, review) {
         <p class="doc-lead">${escapeHtml(brief.summary.overview)}</p>
         <div class="doc-meta-line">
           <span><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
+          ${statusBreakdown.length > 0 ? `<span>\xB7</span>
+          <span>${statusBreakdown}</span>` : ""}
           <span>\xB7</span>
           <span id="brief-progress-text">0 / ${sortedGroups.length} groups reviewed</span>
           <span>\xB7</span>
@@ -23914,6 +25156,7 @@ function renderHtmlReport(packet, brief, briefHash, review) {
       </section>
 
       ${changeMapSection}
+      ${changedFilesSection}
       ${actionNeededSection}
 
       <section id="sec-intents" class="doc-section">
@@ -23966,6 +25209,7 @@ function renderHtmlReport(packet, brief, briefHash, review) {
   <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
     <div class="diff-toolbar">
       <div class="toolbar-group">
+        <button id="toggle-sidebar-btn" type="button" class="btn btn-sm" aria-expanded="true" aria-controls="diff-file-sidebar">Hide Files</button>
         <span class="muted" style="margin-right:2px;">Jump:</span>
         ${jumpPillsHtml}
       </div>
@@ -23981,8 +25225,13 @@ function renderHtmlReport(packet, brief, briefHash, review) {
       </div>
     </div>
 
-    ${groupsHtml}
-    ${mechanicalSection}
+    <div id="diff-layout" class="diff-layout">
+      ${diffSidebarHtml}
+      <div class="diff-main">
+        ${groupsHtml}
+        ${mechanicalSection}
+      </div>
+    </div>
   </main>
 
   <dialog id="feedback-dialog" closedby="any" aria-labelledby="feedback-dialog-title">
@@ -24013,7 +25262,7 @@ function renderHtmlReport(packet, brief, briefHash, review) {
 }
 
 // src/cli/main.ts
-var VERSION = "0.2.0";
+var VERSION = "0.3.0";
 var HELP_TEXT = `intent-diff v${VERSION}
 
 Usage:

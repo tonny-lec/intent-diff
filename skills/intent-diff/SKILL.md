@@ -3,10 +3,11 @@ name: intent-diff
 description: >-
   Generate an Author Walkthrough HTML brief (`report.html`) from the
   implementation session comparing the current branch against its merge target.
-  Explains intent, reading order, change-map relations, design decisions (Why &
-  alternatives), inline code annotations, and verified/unverified facts without
-  self-grading. Pair with `intent-diff-review` in a separate session for
-  independent verification.
+  Explains intent, reading order, GitHub-style changed-files overview & file
+  tree navigation, change-map relations, design decisions (Why & alternatives),
+  inline code annotations, and verified/unverified facts without self-grading.
+  Pair with `intent-diff-review` in a separate session for independent
+  verification.
 ---
 
 # intent-diff Author Brief Workflow
@@ -140,6 +141,9 @@ node <skill-dir>/scripts/intent-diff.mjs build \
 
 ## Step 4: Deliver the Brief & Hand Off to Separate Review
 
-Share a clickable `file://` link to the generated HTML report (e.g., `[intent-diff-report.html](file:///tmp/intent-diff-report.html)`), briefly summarize the stated intents and `verification.unverified` gaps, and tell the user:
-1. They can run `intent-diff-review` in a **separate session** pointing at that HTML file path to perform an independent review.
-2. Once `intent-diff-review` completes, they only need to **reload the browser tab** to see the merged review findings, and use **Copy Feedback** to paste accepted fixes back into this implementation session.
+Share a clickable `file://` link to the generated HTML report (e.g., `[intent-diff-report.html](file:///tmp/intent-diff-report.html)`), and include:
+1. A concise **Changed Files** summary derived from `/tmp/intent-diff-packet.json` (total files, `added` / `modified` / `deleted` / `renamed` counts, `+additions -deletions`, and a compact status list of key files).
+2. A brief summary of the stated intents and `verification.unverified` gaps.
+3. Next steps for independent review:
+   - Run `intent-diff-review` in a **separate session** pointing at that HTML file path to perform an independent review.
+   - Once `intent-diff-review` completes, simply **reload the browser tab** to see the merged review findings, and use **Copy Feedback** to paste accepted fixes back into this implementation session.

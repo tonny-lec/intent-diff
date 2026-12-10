@@ -23,6 +23,7 @@ export const CLIENT_SCRIPT = `
       activeTab: "brief",
       reviewedGroups: {},
       collapsedFiles: {},
+      sidebarCollapsed: false,
       intentDecisions: {},
       intentNotes: {},
       riskTriage,
@@ -42,6 +43,7 @@ export const CLIENT_SCRIPT = `
         activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
+        sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
         intentDecisions: parsed.intentDecisions || {},
         intentNotes: parsed.intentNotes || {},
         riskTriage: parsed.riskTriage || {},
@@ -224,6 +226,7 @@ export const CLIENT_SCRIPT = `
       saveState(state);
       updateProgress();
       applyFilters();
+      syncSidebarReviewed();
     });
   }
   updateProgress();
@@ -357,13 +360,186 @@ export const CLIENT_SCRIPT = `
     });
   }
 
+  // Brief Changed Files (status filter + Path/Groups view switcher)
+  let activeBriefStatus = "all";
+  let activeBriefFilesView = "path";
+  const briefFilesSection = document.getElementById("sec-files");
+  const briefFilesEmpty = document.getElementById("brief-files-empty");
+
+  function applyBriefFileFilters() {
+    if (!briefFilesSection) return;
+    const rows = Array.from(briefFilesSection.querySelectorAll(".changed-file-row[data-file-status]"));
+    for (const row of rows) {
+      const status = row.getAttribute("data-file-status");
+      const hidden = activeBriefStatus !== "all" && status !== activeBriefStatus;
+      row.classList.toggle("hidden-by-filter", hidden);
+    }
+
+    for (const groupBox of briefFilesSection.querySelectorAll(".changed-file-group")) {
+      const anyVisible = Array.from(groupBox.querySelectorAll(".changed-file-row")).some(
+        (r) => !r.classList.contains("hidden-by-filter")
+      );
+      groupBox.classList.toggle("hidden-by-filter", !anyVisible);
+    }
+
+    const mechBox = briefFilesSection.querySelector("[data-brief-mechanical]");
+    let mechVisible = false;
+    if (mechBox) {
+      mechVisible = Array.from(mechBox.querySelectorAll(".changed-file-row")).some(
+        (r) => !r.classList.contains("hidden-by-filter")
+      );
+      mechBox.classList.toggle("hidden-by-filter", !mechVisible);
+    }
+
+    const activePanel = briefFilesSection.querySelector(
+      '.changed-files-panel[data-files-view-panel="' + CSS.escape(activeBriefFilesView) + '"]'
+    );
+    const panelVisible = activePanel
+      ? Array.from(activePanel.querySelectorAll(".changed-file-row")).some(
+          (r) => !r.classList.contains("hidden-by-filter")
+        )
+      : false;
+
+    if (briefFilesEmpty) {
+      briefFilesEmpty.classList.toggle("hidden-by-filter", panelVisible || mechVisible);
+    }
+  }
+
+  for (const btn of document.querySelectorAll("[data-files-view]")) {
+    btn.addEventListener("click", () => {
+      activeBriefFilesView = btn.getAttribute("data-files-view") || "path";
+      for (const sib of document.querySelectorAll("[data-files-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-files-view-panel]")) {
+        const isTarget = panel.getAttribute("data-files-view-panel") === activeBriefFilesView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  for (const chip of document.querySelectorAll("[data-status-filter]")) {
+    chip.addEventListener("click", () => {
+      activeBriefStatus = chip.getAttribute("data-status-filter") || "all";
+      for (const sib of document.querySelectorAll("[data-status-filter]")) {
+        sib.setAttribute("aria-pressed", sib === chip ? "true" : "false");
+      }
+      applyBriefFileFilters();
+    });
+  }
+
+  // Code Diff file tree sidebar (toggle, search, Tree/Groups, reviewed sync)
+  const diffLayout = document.getElementById("diff-layout");
+  const toggleSidebarBtn = document.getElementById("toggle-sidebar-btn");
+  const sidebarSearchInput = document.getElementById("sidebar-file-search");
+  const sidebarEmptyMsg = document.getElementById("sidebar-empty-msg");
+  let activeSidebarView = "tree";
+
+  function syncSidebarCollapsed() {
+    const collapsed = Boolean(state.sidebarCollapsed);
+    if (diffLayout) diffLayout.classList.toggle("is-sidebar-collapsed", collapsed);
+    if (toggleSidebarBtn) {
+      toggleSidebarBtn.textContent = collapsed ? "Show Files" : "Hide Files";
+      toggleSidebarBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+
+  if (toggleSidebarBtn) {
+    toggleSidebarBtn.addEventListener("click", () => {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      saveState(state);
+      syncSidebarCollapsed();
+    });
+  }
+  syncSidebarCollapsed();
+
+  function syncSidebarReviewed() {
+    for (const btn of document.querySelectorAll(".tree-file-btn[data-file-groups]")) {
+      const raw = btn.getAttribute("data-file-groups") || "";
+      const gids = raw.split(",").filter(Boolean);
+      const allReviewed = gids.length > 0 && gids.every((gid) => Boolean(state.reviewedGroups[gid]));
+      btn.classList.toggle("is-reviewed", allReviewed);
+    }
+    for (const dir of document.querySelectorAll("[data-sidebar-group]")) {
+      const gid = dir.getAttribute("data-sidebar-group");
+      dir.classList.toggle("is-reviewed", Boolean(gid && state.reviewedGroups[gid]));
+    }
+  }
+
+  function applySidebarSearch() {
+    const query = (sidebarSearchInput ? sidebarSearchInput.value : "").trim().toLowerCase();
+    const panels = Array.from(document.querySelectorAll("[data-sidebar-panel]"));
+
+    for (const panel of panels) {
+      const fileBtns = Array.from(panel.querySelectorAll(".tree-file-btn"));
+      for (const btn of fileBtns) {
+        const hay = btn.getAttribute("data-file-path-lower") || "";
+        const match = query.length === 0 || hay.includes(query);
+        btn.classList.toggle("hidden-by-filter", !match);
+      }
+
+      const dirs = Array.from(panel.querySelectorAll("details.tree-dir")).reverse();
+      for (const dir of dirs) {
+        const anyVisible = Array.from(dir.querySelectorAll(".tree-file-btn")).some(
+          (b) => !b.classList.contains("hidden-by-filter")
+        );
+        dir.classList.toggle("hidden-by-filter", !anyVisible);
+        if (query.length > 0 && anyVisible) {
+          dir.open = true;
+        }
+      }
+    }
+
+    if (sidebarEmptyMsg) {
+      const activePanel = document.querySelector(
+        '[data-sidebar-panel="' + CSS.escape(activeSidebarView) + '"]'
+      );
+      const anyVisible = activePanel
+        ? Array.from(activePanel.querySelectorAll(".tree-file-btn")).some(
+            (b) => !b.classList.contains("hidden-by-filter")
+          )
+        : false;
+      sidebarEmptyMsg.classList.toggle("hidden-by-filter", anyVisible);
+    }
+  }
+
+  if (sidebarSearchInput) {
+    sidebarSearchInput.addEventListener("input", applySidebarSearch);
+  }
+
+  for (const btn of document.querySelectorAll("[data-sidebar-view]")) {
+    btn.addEventListener("click", () => {
+      activeSidebarView = btn.getAttribute("data-sidebar-view") || "tree";
+      for (const sib of document.querySelectorAll("[data-sidebar-view]")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      for (const panel of document.querySelectorAll("[data-sidebar-panel]")) {
+        const isTarget = panel.getAttribute("data-sidebar-panel") === activeSidebarView;
+        panel.classList.toggle("hidden-by-filter", !isTarget);
+      }
+      applySidebarSearch();
+    });
+  }
+
+  function setActiveSidebarFile(path, isMechanical) {
+    for (const btn of document.querySelectorAll(".tree-file-btn")) {
+      const btnPath = btn.getAttribute(isMechanical ? "data-jump-mechanical" : "data-jump-path");
+      btn.classList.toggle("is-active-file", btnPath === path);
+    }
+  }
+
   // Cross-tab jump links & Change Map SVG nodes
-  function findLineRows(path, side, line) {
+  function findLineRows(path, side, line, groupId) {
+    const scope = groupId
+      ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupId) + '"]')
+      : document;
+    const root = scope || document;
     const selector =
       side === "old"
         ? 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-old-line="' + String(line) + '"]'
         : 'tr.diff-row[data-file-path="' + CSS.escape(path) + '"][data-new-line="' + String(line) + '"]';
-    return Array.from(document.querySelectorAll(selector));
+    return Array.from(root.querySelectorAll(selector));
   }
 
   function ensureFileExpanded(el) {
@@ -384,12 +560,17 @@ export const CLIENT_SCRIPT = `
       const path = link.getAttribute("data-jump-path");
       const side = link.getAttribute("data-jump-side");
       const lineRaw = link.getAttribute("data-jump-line");
+      const groupTarget = link.getAttribute("data-jump-group-target");
       if (!path) return;
       event.preventDefault();
       event.stopPropagation();
       setActiveTab("diff");
+      setActiveSidebarFile(path, false);
       if (side && lineRaw) {
-        const rows = findLineRows(path, side, Number(lineRaw));
+        let rows = findLineRows(path, side, Number(lineRaw), groupTarget);
+        if (rows.length === 0 && groupTarget) {
+          rows = findLineRows(path, side, Number(lineRaw), null);
+        }
         if (rows[0]) {
           const parentGroup = rows[0].closest("section.topic-group");
           if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
@@ -398,12 +579,41 @@ export const CLIENT_SCRIPT = `
           return;
         }
       }
-      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
+      const targetGroup = groupTarget
+        ? document.querySelector('section.topic-group[data-group-id="' + CSS.escape(groupTarget) + '"]')
+        : null;
+      const fileEl =
+        (targetGroup &&
+          targetGroup.querySelector('[data-file-section="' + CSS.escape(path) + '"]')) ||
+        document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
       if (fileEl) {
         const parentGroup = fileEl.closest("section.topic-group");
         if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
         ensureFileExpanded(fileEl);
         fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        fileEl.classList.add("flash-target");
+        setTimeout(() => fileEl.classList.remove("flash-target"), 1600);
+      }
+    });
+  }
+
+  for (const link of document.querySelectorAll("[data-jump-mechanical]")) {
+    link.addEventListener("click", (event) => {
+      const path = link.getAttribute("data-jump-mechanical");
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveTab("diff");
+      setActiveSidebarFile(path, true);
+      const mechDetails = document.querySelector("#panel-diff .mechanical-details");
+      if (mechDetails) {
+        mechDetails.open = true;
+        const item = mechDetails.querySelector('li[data-mechanical-file="' + CSS.escape(path) + '"]');
+        if (item) {
+          flashTarget(item);
+        } else {
+          mechDetails.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     });
   }
@@ -786,6 +996,9 @@ export const CLIENT_SCRIPT = `
 
   setActiveTab(state.activeTab);
   applyFilters();
+  applyBriefFileFilters();
+  syncSidebarReviewed();
+  applySidebarSearch();
   updateFeedbackButtonCount();
 })();
 `;
