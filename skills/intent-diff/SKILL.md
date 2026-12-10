@@ -12,12 +12,27 @@ description: >-
 
 Produce a verified, line-anchored pre-push review brief (`report.html`) from a deterministic `DiffPacket`. Follow the 4-pass decomposition below so every claim and comment maps verbatim to extracted diff lines.
 
+## Step 0: Preflight & Bundled CLI Resolution
+
+This skill bundles a standalone ESM CLI at `scripts/intent-diff.mjs` inside the same directory as this `SKILL.md` (`<skill-dir>`). Using the co-located bundle guarantees schema and CLI version parity without separate installation (requires only Node.js `>=22` and `git`).
+
+1. Resolve `<skill-dir>` (the directory containing this `SKILL.md`) and verify the bundled CLI runs:
+
+```sh
+node <skill-dir>/scripts/intent-diff.mjs --version
+```
+
+2. Only if `<skill-dir>/scripts/intent-diff.mjs` is missing, fall back to `intent-diff --version` on `PATH`.
+3. If neither is runnable, stop and report the missing Node.js `>=22` or CLI requirement to the user — never fabricate an HTML report manually.
+
+Let `CLI="node <skill-dir>/scripts/intent-diff.mjs"` in the steps below.
+
 ## Step 1: Extract the Deterministic Diff Packet
 
 Run the CLI in the target repository (prefer writing intermediate files to a temporary or scratch directory rather than polluting the repo working tree):
 
 ```sh
-intent-diff extract --out /tmp/intent-diff-packet.json
+node <skill-dir>/scripts/intent-diff.mjs extract --out /tmp/intent-diff-packet.json
 ```
 
 Useful flags:
@@ -50,7 +65,7 @@ Read `/tmp/intent-diff-packet.json` and build `review.json` in four passes. Copy
    - Add concise comments (`intent-check` | `risk` | `question` | `note`) only where they clarify non-obvious behavior, intent alignment, or risk.
    - Use `side: "new"` with `newLine` (for `add`/`context` lines) or `side: "old"` with `oldLine` (for `delete` lines).
 
-Run `intent-diff schema` at any time to inspect the full JSON Schema.
+Run `node <skill-dir>/scripts/intent-diff.mjs schema` at any time to inspect the full JSON Schema, or `validate --packet ... --review ...` to check without building HTML.
 
 ### Minimal Valid `review.json` Example
 
@@ -109,7 +124,7 @@ Run `intent-diff schema` at any time to inspect the full JSON Schema.
 Write `review.json` (e.g., `/tmp/intent-diff-review.json`) and run:
 
 ```sh
-intent-diff build \
+node <skill-dir>/scripts/intent-diff.mjs build \
   --packet /tmp/intent-diff-packet.json \
   --review /tmp/intent-diff-review.json \
   --out /tmp/intent-diff-report.html
