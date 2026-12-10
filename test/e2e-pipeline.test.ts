@@ -136,7 +136,6 @@ describe("e2e CLI pipeline", () => {
       assert.equal(renamedFile.status, "renamed");
       assert.equal(renamedFile.oldPath, "old-helper.ts");
 
-      // Deterministic packetHash across repeated extract
       const packetPath2 = join(artifactsDir, "packet2.json");
       const extractRes2 = runCli([
         "extract",
@@ -151,7 +150,6 @@ describe("e2e CLI pipeline", () => {
       );
       assert.equal(packet2.packetHash, packet.packetHash);
 
-      // Broken review fails validation with structured diagnostics
       const brokenReviewPath = join(artifactsDir, "broken-review.json");
       const brokenReview: ReviewDocument = {
         schemaVersion: "1.0",
@@ -210,7 +208,6 @@ describe("e2e CLI pipeline", () => {
       assert.ok(diag.issues.some((i) => i.code === "INVALID_LINE_ANCHOR"));
       assert.ok(diag.issues.some((i) => i.code === "UNCOVERED_FILE"));
 
-      // Valid review succeeds and produces single-file HTML
       const validReviewPath = join(artifactsDir, "valid-review.json");
       const validReview: ReviewDocument = {
         schemaVersion: "1.0",
@@ -293,7 +290,6 @@ describe("e2e CLI pipeline", () => {
       assert.ok(html.includes('<details class="mechanical-details">'));
       assert.ok(html.includes("package-lock.json"));
 
-      // --working-tree includes unstaged modifications and updates packetHash
       writeFileSync(
         join(repoDir, "src-math.ts"),
         "export function add(a: number, b: number): number {\n  return a + b;\n}\n\nexport function multiply(a: number, b: number): number {\n  return a * b;\n}\n// unstaged note\n",
@@ -315,7 +311,6 @@ describe("e2e CLI pipeline", () => {
       assert.equal(wtPacket.includeWorkingTree, true);
       assert.notEqual(wtPacket.packetHash, packet.packetHash);
 
-      // CLI error paths and schema subcommand
       const schemaRes = runCli(["schema"]);
       assert.equal(schemaRes.status, 0);
       const schemaJson = JSON.parse(schemaRes.stdout) as { type?: string };

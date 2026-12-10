@@ -62,7 +62,6 @@ export const CLIENT_SCRIPT = `
     return { path, side, line };
   }
 
-  // Color scheme toggle (follows Modern Web Guidance two-state override pattern)
   const themeMeta = document.querySelector('meta[name="color-scheme"]');
   const themeBtn = document.getElementById("theme-toggle-btn");
 
@@ -109,7 +108,6 @@ export const CLIENT_SCRIPT = `
     });
   }
 
-  // Group review progress
   const groupCheckboxes = Array.from(document.querySelectorAll("[data-group-toggle]"));
   const progressEl = document.getElementById("review-progress");
 
@@ -132,7 +130,6 @@ export const CLIENT_SCRIPT = `
   }
   updateProgress();
 
-  // Intent decisions and notes
   for (const btn of document.querySelectorAll(".decision-btn")) {
     const intentId = btn.getAttribute("data-intent-id");
     const decision = btn.getAttribute("data-decision");
@@ -168,7 +165,6 @@ export const CLIENT_SCRIPT = `
     });
   }
 
-  // User line notes (strict DOM construction, never innerHTML)
   function findLineRows(path, side, line) {
     const selector =
       side === "old"
@@ -296,7 +292,6 @@ export const CLIENT_SCRIPT = `
     }
   }
 
-  // Attach click handlers on line '+' buttons and restore saved line notes
   for (const btn of document.querySelectorAll(".line-note-trigger")) {
     btn.addEventListener("click", () => {
       const row = btn.closest("tr.diff-row");
@@ -320,7 +315,6 @@ export const CLIENT_SCRIPT = `
     }
   }
 
-  // Collapsible file sections
   const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
   const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
 
@@ -369,7 +363,6 @@ export const CLIENT_SCRIPT = `
     });
   }
 
-  // Evidence jump links
   function ensureFileExpanded(el) {
     const detailsEl = el.closest("details.file-block");
     if (detailsEl && !detailsEl.open) {
@@ -407,7 +400,6 @@ export const CLIENT_SCRIPT = `
     });
   }
 
-  // Feedback dialog & Markdown builder
   const dialog = document.getElementById("feedback-dialog");
   const openFeedbackBtn = document.getElementById("open-feedback-btn");
   const closeFeedbackBtn = document.getElementById("close-feedback-btn");
@@ -561,7 +553,6 @@ export const CLIENT_SCRIPT = `
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {
-        // ignore
       }
       window.location.reload();
     });

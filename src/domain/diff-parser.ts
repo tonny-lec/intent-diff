@@ -76,7 +76,6 @@ function unquoteGitPath(rawPath: string): string {
 
 function parseDiffGitHeader(line: string): { aPath: string; bPath: string } {
   const rest = line.slice("diff --git ".length);
-  // Standard `a/... b/...` form (supports unquoted paths without ` b/` inside path, plus quoted paths)
   if (rest.startsWith('"')) {
     const firstEnd = rest.indexOf('" ', 1);
     if (firstEnd !== -1) {

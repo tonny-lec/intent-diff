@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import vm from "node:vm";
 import { buildDiffPacket } from "../src/domain/diff-parser.js";
 import type { ReviewDocument } from "../src/domain/review-schema.js";
+import { CLIENT_SCRIPT } from "../src/render/client-script.js";
 import { renderHtmlReport } from "../src/render/html-renderer.js";
 
 describe("renderHtmlReport", () => {
@@ -101,14 +102,12 @@ describe("renderHtmlReport", () => {
 
     const html = renderHtmlReport(packet, review);
 
-    // 1. Self-contained HTML & zero external URLs
     assert.ok(html.startsWith("<!DOCTYPE html>"));
     assert.equal(/<script[^>]+src=/i.test(html), false);
     assert.equal(/<link[^>]+href=/i.test(html), false);
     assert.equal(/@import\s+/i.test(html), false);
     assert.equal(/url\(\s*['"]?https?:/i.test(html), false);
 
-    // 2. XSS escaping in HTML and embedded JSON
     assert.equal(html.includes('<img src=x onerror="alert(1)">'), false);
     assert.ok(html.includes("&lt;/script&gt;&lt;img src=x"));
 
@@ -125,7 +124,6 @@ describe("renderHtmlReport", () => {
     assert.equal(decodedData.packetHash, packet.packetHash);
     assert.ok(decodedData.intents[0]?.statement.includes(xssPayload));
 
-    // 3. Inline scripts parse cleanly with vm.Script
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     assert.equal(scripts.length, 2);
     for (const match of scripts) {
@@ -134,12 +132,17 @@ describe("renderHtmlReport", () => {
       assert.doesNotThrow(() => new vm.Script(code));
     }
 
-    // 4. Groups ordered by group.order ascending
+    assert.equal(
+      /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(
+        CLIENT_SCRIPT,
+      ),
+      false,
+    );
+
     const g1Pos = html.indexOf("First Reading Group");
     const g2Pos = html.indexOf("Second Reading Group");
     assert.ok(g1Pos !== -1 && g2Pos !== -1 && g1Pos < g2Pos);
 
-    // 5. Inline AI comment placed directly after its anchored line row
     const targetLinePos = html.indexOf('id="line-F3-new-2"');
     const commentPos = html.indexOf("Check payload &lt;/script&gt;");
     const nextLinePos = html.indexOf('id="line-F3-new-3"');
@@ -151,7 +154,6 @@ describe("renderHtmlReport", () => {
         commentPos < nextLinePos,
     );
 
-    // 6. Mechanical files section is closed <details>
     assert.ok(html.includes('<details class="mechanical-details">'));
     assert.equal(
       html.includes('<details class="mechanical-details" open'),
@@ -159,10 +161,8 @@ describe("renderHtmlReport", () => {
     );
     assert.ok(html.includes("package-lock.json"));
 
-    // 7. Context line includes old-side anchor ID
     assert.ok(html.includes('id="line-F3-old-1"'));
 
-    // 8. Collapsible diff file blocks and topbar toggle-all button
     assert.ok(html.includes('id="toggle-all-files-btn"'));
     assert.ok(html.includes('class="file-block"'));
     assert.ok(html.includes('<summary class="file-header">'));
