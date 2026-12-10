@@ -4,13 +4,8 @@ import type {
   AuthorBriefDocument,
   BriefGroup,
 } from "../domain/brief-schema.js";
-import type {
-  DiffHunk,
-  DiffLine,
-  DiffPacket,
-  DiffSide,
-  FileDiff,
-} from "../domain/diff-types.js";
+import { encodeBundleScriptTag } from "../domain/bundle-schema.js";
+import type { DiffHunk, DiffPacket, FileDiff } from "../domain/diff-types.js";
 import { isNonMechanicalFile } from "../domain/file-helpers.js";
 import type {
   IntentJudgment,
@@ -33,15 +28,18 @@ import { REPORT_CSS } from "./styles.js";
 
 export { escapeHtml, serializeJsonForScript };
 
+export const LARGE_DIFF_FILE_THRESHOLD = 30;
+export const LARGE_DIFF_LINE_THRESHOLD = 2000;
+
+export interface RenderHtmlOptions {
+  readonly bundleGzipThresholdBytes?: number;
+}
+
 const RISK_RANK: Readonly<Record<RiskSeverity, number>> = {
   high: 0,
   medium: 1,
   low: 2,
 };
-
-function anchorKey(path: string, side: DiffSide, line: number): string {
-  return `${path}\0${side}\0${line}`;
-}
 
 function renderEvidenceLinks(
   evidence: readonly EvidenceAnchor[],
@@ -114,134 +112,6 @@ function verdictPillInfo(review: ReviewDocument | undefined): {
   };
 }
 
-function formatLineSpan(line: number, endLine?: number | undefined): string {
-  return endLine !== undefined && endLine > line
-    ? `L${line}–L${endLine}`
-    : `L${line}`;
-}
-
-function renderAuthorAnnotationCard(a: AuthorAnnotation): string {
-  const span = formatLineSpan(a.line, a.endLine);
-  return `<div class="ai-comment" data-author-role="author" data-kind="${escapeHtml(a.kind)}">
-  <div class="ai-comment-head">
-    <div class="ai-comment-meta">
-      <strong>Author · ${escapeHtml(a.kind)}</strong>
-      <span>${escapeHtml(a.side)}:${escapeHtml(span)}</span>
-    </div>
-  </div>
-  <div class="ai-comment-body">${escapeHtml(a.body)}</div>
-</div>`;
-}
-
-function renderReviewerCommentCard(c: ReviewComment): string {
-  const span = formatLineSpan(c.line, c.endLine);
-  const tagClass =
-    c.kind === "contradiction" || c.kind === "drift"
-      ? "quiet-tag tag-danger"
-      : c.kind === "risk" || c.kind === "question"
-        ? "quiet-tag tag-warn"
-        : "quiet-tag";
-  return `<div class="ai-comment" data-author-role="reviewer" data-kind="${escapeHtml(c.kind)}" data-comment-id="${escapeHtml(c.id)}">
-  <div class="ai-comment-head">
-    <div class="ai-comment-meta">
-      <span class="${tagClass}">Reviewer · ${escapeHtml(c.kind)}</span>
-      <span>${escapeHtml(c.side)}:${escapeHtml(span)}</span>
-    </div>
-    <div class="triage-group">
-      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="fix" aria-pressed="false">Fix</button>
-      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
-    </div>
-  </div>
-  <div class="ai-comment-body">${escapeHtml(c.body)}</div>
-</div>`;
-}
-
-function collectAnchoredItems<T>(
-  filePath: string,
-  line: DiffLine,
-  itemMap: ReadonlyMap<string, readonly T[]>,
-): readonly T[] {
-  const result: T[] = [];
-  if (line.oldLine !== null) {
-    const oldMatches = itemMap.get(anchorKey(filePath, "old", line.oldLine));
-    if (oldMatches !== undefined) {
-      result.push(...oldMatches);
-    }
-  }
-  if (line.newLine !== null) {
-    const newMatches = itemMap.get(anchorKey(filePath, "new", line.newLine));
-    if (newMatches !== undefined) {
-      result.push(...newMatches);
-    }
-  }
-  return result;
-}
-
-function renderDiffLineRow(
-  file: FileDiff,
-  line: DiffLine,
-  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
-  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
-): string {
-  const prefix = line.kind === "add" ? "+" : line.kind === "delete" ? "-" : " ";
-  const primarySide: DiffSide = line.newLine !== null ? "new" : "old";
-  const primaryNum = line.newLine ?? line.oldLine;
-  const rowId = `line-${file.fileId}-${primarySide}-${primaryNum}`;
-  const oldAttr =
-    line.oldLine !== null ? ` data-old-line="${line.oldLine}"` : "";
-  const newAttr =
-    line.newLine !== null ? ` data-new-line="${line.newLine}"` : "";
-  const contextOldId =
-    line.kind === "context"
-      ? ` id="${escapeHtml(`line-${file.fileId}-old-${line.oldLine}`)}"`
-      : "";
-
-  const row = `<tr id="${escapeHtml(rowId)}" class="diff-row kind-${line.kind}" data-file-id="${escapeHtml(file.fileId)}" data-file-path="${escapeHtml(file.path)}"${oldAttr}${newAttr} data-line-text="${escapeHtml(line.content)}">
-  <td class="diff-act"><button type="button" class="line-note-trigger" title="Add line note" aria-label="Add note on line ${primaryNum}">+</button></td>
-  <td${contextOldId} class="diff-num">${line.oldLine !== null ? line.oldLine : ""}</td>
-  <td class="diff-num">${line.newLine !== null ? line.newLine : ""}</td>
-  <td class="diff-code">${escapeHtml(prefix + line.content)}</td>
-</tr>`;
-
-  const matchedAnnotations = collectAnchoredItems(
-    file.path,
-    line,
-    annotationMap,
-  );
-  const matchedComments = collectAnchoredItems(file.path, line, commentMap);
-
-  if (matchedAnnotations.length === 0 && matchedComments.length === 0) {
-    return row;
-  }
-
-  const stack = [
-    ...matchedAnnotations.map(renderAuthorAnnotationCard),
-    ...matchedComments.map(renderReviewerCommentCard),
-  ].join("\n");
-
-  return `${row}
-<tr class="comment-thread-row" data-ai-thread="true"><td colspan="4"><div class="thread-stack">${stack}</div></td></tr>`;
-}
-
-function renderHunk(
-  file: FileDiff,
-  hunk: DiffHunk,
-  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
-  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
-): string {
-  const rows = hunk.lines
-    .map((line) => renderDiffLineRow(file, line, annotationMap, commentMap))
-    .join("\n");
-  return `<div class="hunk-header">${escapeHtml(hunk.hunkId)} · ${escapeHtml(hunk.header)}</div>
-<div class="diff-scroll">
-  <table class="diff-table">
-    <tbody>
-      ${rows}
-    </tbody>
-  </table>
-</div>`;
-}
-
 function selectFileHunks(
   file: FileDiff,
   hunkIds?: readonly string[],
@@ -253,30 +123,92 @@ function selectFileHunks(
   return file.hunks.filter((h) => wanted.has(h.hunkId));
 }
 
+function countAnchoredItemsInHunks<
+  T extends { readonly side: string; readonly line: number },
+>(
+  items: readonly T[] | undefined,
+  hunks: readonly DiffHunk[],
+  hunkIds: readonly string[] | undefined,
+): number {
+  if (items === undefined || items.length === 0) {
+    return 0;
+  }
+  if (hunkIds === undefined) {
+    return items.length;
+  }
+  const lineKeys = new Set<string>();
+  for (const h of hunks) {
+    for (const line of h.lines) {
+      if (line.oldLine !== null) {
+        lineKeys.add(`old:${line.oldLine}`);
+      }
+      if (line.newLine !== null) {
+        lineKeys.add(`new:${line.newLine}`);
+      }
+    }
+  }
+  let count = 0;
+  for (const item of items) {
+    if (lineKeys.has(`${item.side}:${item.line}`)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function renderGroupFile(
   groupId: string,
   file: FileDiff,
   hunkIds: readonly string[] | undefined,
   note: string | undefined,
-  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
-  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
+  annotationsByPath: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentsByPath: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
+  isLargeDiff: boolean,
 ): string {
   const pathLabel =
     file.oldPath !== null ? `${file.oldPath} → ${file.path}` : file.path;
   const hunksToRender = selectFileHunks(file, hunkIds);
+  const fileLineCount = hunksToRender.reduce(
+    (sum, h) => sum + h.lines.length,
+    0,
+  );
 
   const body = file.contentOmitted
     ? `<div class="empty-note">Diff content omitted (${escapeHtml(file.categoryReason)}).</div>`
     : hunksToRender.length === 0
       ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>`
-      : hunksToRender
-          .map((hunk) => renderHunk(file, hunk, annotationMap, commentMap))
-          .join("\n");
+      : `<div class="file-diff-mount" data-render-state="idle"></div>`;
 
   const noteBanner =
     note !== undefined && note.trim().length > 0
       ? `<div class="file-note"><strong>Author Note:</strong> ${escapeHtml(note)}</div>`
+      : "";
+
+  const authorCount = countAnchoredItemsInHunks(
+    annotationsByPath.get(file.path),
+    hunksToRender,
+    hunkIds,
+  );
+  const reviewerCount = countAnchoredItemsInHunks(
+    commentsByPath.get(file.path),
+    hunksToRender,
+    hunkIds,
+  );
+  const badgeParts: string[] = [];
+  if (authorCount > 0) {
+    badgeParts.push(
+      `<span class="quiet-tag tag-accent">${authorCount} note${authorCount === 1 ? "" : "s"}</span>`,
+    );
+  }
+  if (reviewerCount > 0) {
+    badgeParts.push(
+      `<span class="quiet-tag tag-warn">${reviewerCount} review</span>`,
+    );
+  }
+  const headerBadges =
+    badgeParts.length > 0
+      ? `<span class="file-header-badges">${badgeParts.join("")}</span>`
       : "";
 
   const fileIdAttr = seenFileIds.has(file.fileId)
@@ -284,13 +216,20 @@ function renderGroupFile(
     : `id="file-${escapeHtml(file.fileId)}" `;
   seenFileIds.add(file.fileId);
 
-  return `<details ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file.path}`)}" open>
+  const hunkIdsAttr =
+    hunkIds !== undefined
+      ? ` data-hunk-ids="${escapeHtml(hunkIds.join(","))}"`
+      : "";
+  const openAttr = isLargeDiff ? "" : " open";
+
+  return `<details ${fileIdAttr}class="file-block" data-group-id="${escapeHtml(groupId)}" data-file-id="${escapeHtml(file.fileId)}" data-file-section="${escapeHtml(file.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file.path}`)}"${hunkIdsAttr} data-line-count="${fileLineCount}"${openAttr}>
   <summary class="file-header">
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       ${renderStatusBadge(file.status)}
       <strong>${escapeHtml(pathLabel)}</strong>
       <span class="muted">${escapeHtml(file.status)}</span>
+      ${headerBadges}
     </div>
     ${renderFileStats(file)}
   </summary>
@@ -303,10 +242,13 @@ function renderTopicGroup(
   group: BriefGroup,
   groupRisk: RiskSeverity | undefined,
   hasFinding: boolean,
+  hasReviewerComment: boolean,
+  hasAuthorAnnotation: boolean,
   fileByPath: ReadonlyMap<string, FileDiff>,
-  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
-  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
+  annotationsByPath: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentsByPath: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
+  isLargeDiff: boolean,
 ): string {
   const filesHtml = group.files
     .map((ref) => {
@@ -319,9 +261,10 @@ function renderTopicGroup(
         file,
         ref.hunkIds,
         ref.note,
-        annotationMap,
-        commentMap,
+        annotationsByPath,
+        commentsByPath,
         seenFileIds,
+        isLargeDiff,
       );
     })
     .join("\n");
@@ -333,7 +276,7 @@ function renderTopicGroup(
         ? `<span class="muted">low risk</span>`
         : `<span class="quiet-tag ${severityTagClass(groupRisk)}"><span class="status-dot ${groupRisk === "high" ? "status-dot-danger" : "status-dot-warn"}"></span>${escapeHtml(groupRisk)} risk</span>`;
 
-  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}">
+  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}" data-has-reviewer-comment="${hasReviewerComment ? "true" : "false"}" data-has-author-annotation="${hasAuthorAnnotation ? "true" : "false"}">
   <div class="group-head">
     <div class="group-head-main">
       <span class="group-num">#${group.order}</span>
@@ -460,6 +403,7 @@ export function renderHtmlReport(
   brief: AuthorBriefDocument,
   briefHash: string,
   review?: ReviewDocument,
+  options?: RenderHtmlOptions,
 ): string {
   const fileByPath = new Map<string, FileDiff>();
   const fileIdByPath = new Map<string, string>();
@@ -468,12 +412,8 @@ export function renderHtmlReport(
     fileIdByPath.set(file.path, file.fileId);
   }
 
-  const annotationMap = buildIndexMap(brief.annotations, (a) =>
-    anchorKey(a.path, a.side, a.line),
-  );
-  const commentMap = buildIndexMap(review?.comments ?? [], (c) =>
-    anchorKey(c.path, c.side, c.line),
-  );
+  const annotationsByPath = buildIndexMap(brief.annotations, (a) => a.path);
+  const commentsByPath = buildIndexMap(review?.comments ?? [], (c) => c.path);
   const judgmentByIntent = new Map<string, IntentJudgment>();
   for (const j of review?.intentJudgments ?? []) {
     judgmentByIntent.set(j.intentId, j);
@@ -483,10 +423,20 @@ export function renderHtmlReport(
     groupRiskById.set(gr.groupId, gr.risk);
   }
   const commentPaths = new Set((review?.comments ?? []).map((c) => c.path));
+  const annotationPaths = new Set(brief.annotations.map((a) => a.path));
 
   const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
   const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f));
+  let totalDiffLines = 0;
+  for (const file of nonMechanicalFiles) {
+    for (const hunk of file.hunks) {
+      totalDiffLines += hunk.lines.length;
+    }
+  }
+  const isLargeDiff =
+    nonMechanicalFiles.length > LARGE_DIFF_FILE_THRESHOLD ||
+    totalDiffLines > LARGE_DIFF_LINE_THRESHOLD;
 
   const pill = verdictPillInfo(review);
   const workingTreeBadge = packet.includeWorkingTree
@@ -634,19 +584,25 @@ export function renderHtmlReport(
       ? sortedGroups
           .map((g) => {
             const gRisk = groupRiskById.get(g.id);
-            const hasComment = g.files.some((ref) =>
+            const hasReviewerComment = g.files.some((ref) =>
               commentPaths.has(ref.path),
             );
+            const hasAuthorAnnotation = g.files.some((ref) =>
+              annotationPaths.has(ref.path),
+            );
             const hasFinding =
-              gRisk === "high" || gRisk === "medium" || hasComment;
+              gRisk === "high" || gRisk === "medium" || hasReviewerComment;
             return renderTopicGroup(
               g,
               gRisk,
               hasFinding,
+              hasReviewerComment,
+              hasAuthorAnnotation,
               fileByPath,
-              annotationMap,
-              commentMap,
+              annotationsByPath,
+              commentsByPath,
               seenFileIds,
+              isLargeDiff,
             );
           })
           .join("\n")
@@ -802,7 +758,7 @@ export function renderHtmlReport(
     </article>
   </main>
 
-  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
+  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff" data-large-diff="${isLargeDiff ? "true" : "false"}">
     <div class="diff-toolbar">
       <div class="toolbar-group">
         <button id="toggle-sidebar-btn" type="button" class="btn btn-sm" aria-expanded="true" aria-controls="diff-file-sidebar">Hide Files</button>
@@ -817,9 +773,25 @@ export function renderHtmlReport(
       </div>
       <div class="toolbar-group">
         <label class="review-checkbox-label"><input type="checkbox" id="hide-reviewed-checkbox"> Hide Reviewed</label>
-        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">Collapse All</button>
+        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">${isLargeDiff ? "Expand All" : "Collapse All"}</button>
       </div>
     </div>
+
+    <div class="code-search-bar" role="search" aria-label="Search diff code">
+      <input id="code-search-input" type="search" class="code-search-input" placeholder="Search code in diff... (Cmd/Ctrl+K)" aria-label="Search code in diff">
+      <div class="code-search-scope" role="group" aria-label="Line change filter">
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="add" aria-pressed="false">+ Added</button>
+        <button type="button" class="filter-btn code-search-kind-btn" data-code-search-kind="delete" aria-pressed="false">- Deleted</button>
+      </div>
+      <span id="code-search-status" class="code-search-status" role="status"></span>
+      <div class="code-search-nav">
+        <button id="code-search-prev" type="button" class="btn btn-sm" disabled>Prev</button>
+        <button id="code-search-next" type="button" class="btn btn-sm" disabled>Next</button>
+        <button id="code-search-toggle-list" type="button" class="btn btn-sm hidden-by-filter" aria-expanded="false">Results</button>
+      </div>
+    </div>
+    <div id="code-search-results" class="code-search-results hidden-by-filter" role="region" aria-label="Code search matches"></div>
 
     <div id="diff-layout" class="diff-layout">
       ${diffSidebarHtml}
@@ -850,7 +822,7 @@ export function renderHtmlReport(
     </div>
   </dialog>
 
-  <script id="intent-diff-bundle" type="application/json">${serializeJsonForScript(bundlePayload)}</script>
+  ${encodeBundleScriptTag(bundlePayload, options?.bundleGzipThresholdBytes)}
   <script>${CLIENT_SCRIPT}</script>
 </body>
 </html>

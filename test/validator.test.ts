@@ -7,6 +7,7 @@ import {
 } from "../src/domain/brief-schema.js";
 import {
   BundleExtractionError,
+  encodeBundleScriptTag,
   extractBundleFromHtml,
 } from "../src/domain/bundle-schema.js";
 import { buildDiffPacket } from "../src/domain/diff-parser.js";
@@ -633,6 +634,41 @@ describe("validateIndependentReview", () => {
           `<script id="intent-diff-bundle" type="application/json">${tamperedPayload}</script>`,
         ),
       /briefHash mismatch/,
+    );
+
+    const validTag = encodeBundleScriptTag(
+      {
+        schemaVersion: "2.0",
+        packet,
+        brief,
+        briefHash: computeBriefHash(brief),
+      },
+      10,
+    );
+    assert.ok(validTag.includes('data-encoding="gzip-base64"'));
+    const roundtripped = extractBundleFromHtml(validTag);
+    assert.equal(roundtripped.packet.packetHash, packet.packetHash);
+
+    assert.throws(
+      () =>
+        extractBundleFromHtml(
+          '<script id="intent-diff-bundle" data-encoding="gzip-base64">not!valid!base64</script>',
+        ),
+      BundleExtractionError,
+    );
+    assert.throws(
+      () =>
+        extractBundleFromHtml(
+          `<script id="intent-diff-bundle" data-encoding="gzip-base64">${Buffer.from("not gzip").toString("base64")}</script>`,
+        ),
+      BundleExtractionError,
+    );
+    assert.throws(
+      () =>
+        extractBundleFromHtml(
+          '<script id="intent-diff-bundle" data-encoding="brotli">{}</script>',
+        ),
+      /Unsupported intent-diff-bundle encoding/,
     );
   });
 });
