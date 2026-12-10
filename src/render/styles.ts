@@ -356,14 +356,11 @@ h1, h2, h3 {
   border-top: 1px solid var(--border);
 }
 
-.file-block:first-of-type {
-  border-top: none;
-}
-
 .file-header {
+  list-style: none;
+  cursor: pointer;
   padding: 8px 16px;
   background: var(--surface-muted);
-  border-bottom: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -371,6 +368,43 @@ h1, h2, h3 {
   gap: 8px;
   font-family: var(--mono);
   font-size: 13px;
+  user-select: none;
+}
+
+.file-header::-webkit-details-marker {
+  display: none;
+}
+
+.file-header:hover {
+  background: var(--bg);
+}
+
+details.file-block[open] > summary.file-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.file-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: var(--text-muted);
+  transition: transform 0.12s ease;
+}
+
+.file-chevron::before {
+  content: "\\25B8";
+}
+
+details.file-block[open] > summary .file-chevron {
+  transform: rotate(90deg);
 }
 
 .file-note {

@@ -12,6 +12,7 @@ export const CLIENT_SCRIPT = `
   function defaultState() {
     return {
       reviewedGroups: {},
+      collapsedFiles: {},
       intentDecisions: {},
       intentNotes: {},
       lineNotes: {},
@@ -27,6 +28,7 @@ export const CLIENT_SCRIPT = `
       const parsed = JSON.parse(raw);
       return {
         reviewedGroups: parsed.reviewedGroups || {},
+        collapsedFiles: parsed.collapsedFiles || {},
         intentDecisions: parsed.intentDecisions || {},
         intentNotes: parsed.intentNotes || {},
         lineNotes: parsed.lineNotes || {},
@@ -318,8 +320,65 @@ export const CLIENT_SCRIPT = `
     }
   }
 
+  // Collapsible file sections
+  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
+  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
+
+  function syncToggleAllButton() {
+    if (!toggleAllFilesBtn) return;
+    const anyOpen = fileDetailsList.some((d) => d.open);
+    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All Files" : "Expand All Files";
+  }
+
+  for (const detailsEl of fileDetailsList) {
+    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+    if (!collapseKey) continue;
+    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
+    detailsEl.addEventListener("toggle", () => {
+      const shouldBeCollapsed = !detailsEl.open;
+      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
+        if (shouldBeCollapsed) {
+          state.collapsedFiles[collapseKey] = true;
+        } else {
+          delete state.collapsedFiles[collapseKey];
+        }
+        saveState(state);
+      }
+      syncToggleAllButton();
+    });
+  }
+  syncToggleAllButton();
+
+  if (toggleAllFilesBtn) {
+    toggleAllFilesBtn.addEventListener("click", () => {
+      const anyOpen = fileDetailsList.some((d) => d.open);
+      const nextOpen = !anyOpen;
+      for (const detailsEl of fileDetailsList) {
+        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+        detailsEl.open = nextOpen;
+        if (collapseKey) {
+          if (nextOpen) {
+            delete state.collapsedFiles[collapseKey];
+          } else {
+            state.collapsedFiles[collapseKey] = true;
+          }
+        }
+      }
+      saveState(state);
+      syncToggleAllButton();
+    });
+  }
+
   // Evidence jump links
+  function ensureFileExpanded(el) {
+    const detailsEl = el.closest("details.file-block");
+    if (detailsEl && !detailsEl.open) {
+      detailsEl.open = true;
+    }
+  }
+
   function flashRow(row) {
+    ensureFileExpanded(row);
     row.scrollIntoView({ behavior: "smooth", block: "center" });
     row.classList.add("flash-target");
     setTimeout(() => row.classList.remove("flash-target"), 1600);
@@ -342,6 +401,7 @@ export const CLIENT_SCRIPT = `
       const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
       if (fileEl) {
         event.preventDefault();
+        ensureFileExpanded(fileEl);
         fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });

@@ -184,6 +184,7 @@ function selectFileHunks(
 }
 
 function renderGroupFile(
+  groupId: string,
   file: FileDiff,
   hunkIds: readonly string[] | undefined,
   note: string | undefined,
@@ -212,9 +213,10 @@ function renderGroupFile(
     : `id="file-${escapeHtml(file.fileId)}" `;
   seenFileIds.add(file.fileId);
 
-  return `<div ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file.path)}">
-  <div class="file-header">
-    <div>
+  return `<details ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file.path}`)}" open>
+  <summary class="file-header">
+    <div class="file-header-main">
+      <span class="file-chevron" aria-hidden="true"></span>
       <strong>${escapeHtml(pathLabel)}</strong>
       <span class="badge">${escapeHtml(file.status)}</span>
       <span class="badge">${escapeHtml(file.category)}</span>
@@ -223,10 +225,10 @@ function renderGroupFile(
       <span class="stat-add">+${file.additions}</span>
       <span class="stat-del">-${file.deletions}</span>
     </div>
-  </div>
+  </summary>
   ${noteBanner}
   ${body}
-</div>`;
+</details>`;
 }
 
 function renderTopicGroup(
@@ -242,6 +244,7 @@ function renderTopicGroup(
         return "";
       }
       return renderGroupFile(
+        group.id,
         file,
         ref.hunkIds,
         ref.note,
@@ -416,6 +419,7 @@ export function renderHtmlReport(
       <span id="review-progress" class="stat-pill">0 / ${sortedGroups.length} groups reviewed</span>
     </div>
     <div class="topbar-actions">
+      <button id="toggle-all-files-btn" type="button" class="btn">Collapse All Files</button>
       <button id="theme-toggle-btn" type="button" class="btn">Theme</button>
       <button id="open-feedback-btn" type="button" class="btn btn-primary">Copy Feedback for Agent</button>
     </div>

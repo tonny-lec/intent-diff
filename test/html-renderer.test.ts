@@ -161,6 +161,12 @@ describe("renderHtmlReport", () => {
 
     // 7. Context line includes old-side anchor ID
     assert.ok(html.includes('id="line-F3-old-1"'));
+
+    // 8. Collapsible diff file blocks and topbar toggle-all button
+    assert.ok(html.includes('id="toggle-all-files-btn"'));
+    assert.ok(html.includes('class="file-block"'));
+    assert.ok(html.includes('<summary class="file-header">'));
+    assert.ok(html.includes('data-file-collapse-key="G1::src/app.ts"'));
   });
 
   it("renders old-side multiline comments, empty groups notice, and unique file IDs when split across groups", () => {
