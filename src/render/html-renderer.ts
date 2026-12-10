@@ -1,3 +1,9 @@
+import type { EvidenceAnchor, RiskSeverity } from "../domain/anchor-schema.js";
+import type {
+  AuthorAnnotation,
+  AuthorBriefDocument,
+  BriefGroup,
+} from "../domain/brief-schema.js";
 import type {
   DiffHunk,
   DiffLine,
@@ -5,43 +11,27 @@ import type {
   DiffSide,
   FileDiff,
 } from "../domain/diff-types.js";
+import { isNonMechanicalFile } from "../domain/file-helpers.js";
 import type {
-  EvidenceAnchor,
-  LineComment,
+  IntentJudgment,
+  ReviewComment,
   ReviewDocument,
   RiskItem,
-  TopicGroup,
 } from "../domain/review-schema.js";
+import { renderChangeMapSvg } from "./change-map.js";
 import { CLIENT_SCRIPT } from "./client-script.js";
+import { escapeHtml, serializeJsonForScript } from "./html-escape.js";
 import { REPORT_CSS } from "./styles.js";
 
-const RISK_RANK: Readonly<Record<RiskItem["severity"], number>> = {
+export { escapeHtml, serializeJsonForScript };
+
+const RISK_RANK: Readonly<Record<RiskSeverity, number>> = {
   high: 0,
   medium: 1,
   low: 2,
 };
 
-/** Escapes untrusted text for safe insertion into HTML text nodes and attributes. */
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-/** Serializes JSON for safe embedding inside a `<script type="application/json">` tag. */
-export function serializeJsonForScript(data: unknown): string {
-  return JSON.stringify(data)
-    .replaceAll("<", "\\u003c")
-    .replaceAll(">", "\\u003e")
-    .replaceAll("&", "\\u0026")
-    .replaceAll("\u2028", "\\u2028")
-    .replaceAll("\u2029", "\\u2029");
-}
-
-function commentAnchorKey(path: string, side: DiffSide, line: number): string {
+function anchorKey(path: string, side: DiffSide, line: number): string {
   return `${path}\0${side}\0${line}`;
 }
 
@@ -73,50 +63,105 @@ function renderEvidenceLinks(
           : `data-jump-path="${escapeHtml(anchor.path)}"`;
       return `<a class="evidence-link" href="${escapeHtml(href)}" ${jumpAttrs}>${escapeHtml(label)}</a>`;
     })
-    .join("");
+    .join(" ");
   return `<div class="evidence-list">${items}</div>`;
 }
 
-function renderInlineComments(comments: readonly LineComment[]): string {
-  if (comments.length === 0) {
-    return "";
+function severityTagClass(severity: RiskSeverity): string {
+  if (severity === "high") return "tag-danger";
+  if (severity === "medium") return "tag-warn";
+  return "";
+}
+
+function verdictPillInfo(review: ReviewDocument | undefined): {
+  pillClass: string;
+  dotClass: string;
+  label: string;
+} {
+  if (review === undefined) {
+    return {
+      pillClass: "status-dot-label",
+      dotClass: "status-dot",
+      label: "review pending",
+    };
   }
-  const blocks = comments
-    .map((c) => {
-      const rangeText =
-        c.endLine !== undefined && c.endLine > c.line
-          ? `L${c.line}–L${c.endLine}`
-          : `L${c.line}`;
-      return `<div class="ai-comment" data-kind="${escapeHtml(c.kind)}">
+  if (review.verdict === "block") {
+    return {
+      pillClass: "status-dot-label status-pill-danger",
+      dotClass: "status-dot status-dot-danger",
+      label: "block",
+    };
+  }
+  if (review.verdict === "needs-attention") {
+    return {
+      pillClass: "status-dot-label status-pill-warn",
+      dotClass: "status-dot status-dot-warn",
+      label: "needs-attention",
+    };
+  }
+  return {
+    pillClass: "status-dot-label status-pill-ok",
+    dotClass: "status-dot status-dot-ok",
+    label: "ready",
+  };
+}
+
+function formatLineSpan(line: number, endLine?: number | undefined): string {
+  return endLine !== undefined && endLine > line
+    ? `L${line}–L${endLine}`
+    : `L${line}`;
+}
+
+function renderAuthorAnnotationCard(a: AuthorAnnotation): string {
+  const span = formatLineSpan(a.line, a.endLine);
+  return `<div class="ai-comment" data-author-role="author" data-kind="${escapeHtml(a.kind)}">
   <div class="ai-comment-head">
-    <span class="badge badge-${escapeHtml(c.kind)}">${escapeHtml(c.kind)}</span>
-    <span>${escapeHtml(c.side)}:${escapeHtml(rangeText)}</span>
+    <div class="ai-comment-meta">
+      <strong>Author · ${escapeHtml(a.kind)}</strong>
+      <span>${escapeHtml(a.side)}:${escapeHtml(span)}</span>
+    </div>
+  </div>
+  <div class="ai-comment-body">${escapeHtml(a.body)}</div>
+</div>`;
+}
+
+function renderReviewerCommentCard(c: ReviewComment): string {
+  const span = formatLineSpan(c.line, c.endLine);
+  const tagClass =
+    c.kind === "contradiction" || c.kind === "drift"
+      ? "quiet-tag tag-danger"
+      : c.kind === "risk" || c.kind === "question"
+        ? "quiet-tag tag-warn"
+        : "quiet-tag";
+  return `<div class="ai-comment" data-author-role="reviewer" data-kind="${escapeHtml(c.kind)}" data-comment-id="${escapeHtml(c.id)}">
+  <div class="ai-comment-head">
+    <div class="ai-comment-meta">
+      <span class="${tagClass}">Reviewer · ${escapeHtml(c.kind)}</span>
+      <span>${escapeHtml(c.side)}:${escapeHtml(span)}</span>
+    </div>
+    <div class="triage-group">
+      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="fix" aria-pressed="false">Fix</button>
+      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
+    </div>
   </div>
   <div class="ai-comment-body">${escapeHtml(c.body)}</div>
 </div>`;
-    })
-    .join("\n");
-  return `<tr class="comment-thread-row"><td colspan="4">${blocks}</td></tr>`;
 }
 
-function collectMatchingComments(
+function collectAnchoredItems<T>(
   filePath: string,
   line: DiffLine,
-  commentMap: ReadonlyMap<string, readonly LineComment[]>,
-): readonly LineComment[] {
-  const result: LineComment[] = [];
+  itemMap: ReadonlyMap<string, readonly T[]>,
+): readonly T[] {
+  const result: T[] = [];
   if (line.oldLine !== null) {
-    const oldMatches = commentMap.get(
-      commentAnchorKey(filePath, "old", line.oldLine),
-    );
+    const oldMatches = itemMap.get(anchorKey(filePath, "old", line.oldLine));
     if (oldMatches !== undefined) {
       result.push(...oldMatches);
     }
   }
   if (line.newLine !== null) {
-    const newMatches = commentMap.get(
-      commentAnchorKey(filePath, "new", line.newLine),
-    );
+    const newMatches = itemMap.get(anchorKey(filePath, "new", line.newLine));
     if (newMatches !== undefined) {
       result.push(...newMatches);
     }
@@ -127,7 +172,8 @@ function collectMatchingComments(
 function renderDiffLineRow(
   file: FileDiff,
   line: DiffLine,
-  commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
 ): string {
   const prefix = line.kind === "add" ? "+" : line.kind === "delete" ? "-" : " ";
   const primarySide: DiffSide = line.newLine !== null ? "new" : "old";
@@ -149,18 +195,34 @@ function renderDiffLineRow(
   <td class="diff-code">${escapeHtml(prefix + line.content)}</td>
 </tr>`;
 
-  const matchedComments = collectMatchingComments(file.path, line, commentMap);
-  const commentRow = renderInlineComments(matchedComments);
-  return commentRow.length > 0 ? `${row}\n${commentRow}` : row;
+  const matchedAnnotations = collectAnchoredItems(
+    file.path,
+    line,
+    annotationMap,
+  );
+  const matchedComments = collectAnchoredItems(file.path, line, commentMap);
+
+  if (matchedAnnotations.length === 0 && matchedComments.length === 0) {
+    return row;
+  }
+
+  const stack = [
+    ...matchedAnnotations.map(renderAuthorAnnotationCard),
+    ...matchedComments.map(renderReviewerCommentCard),
+  ].join("\n");
+
+  return `${row}
+<tr class="comment-thread-row" data-ai-thread="true"><td colspan="4"><div class="thread-stack">${stack}</div></td></tr>`;
 }
 
 function renderHunk(
   file: FileDiff,
   hunk: DiffHunk,
-  commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
 ): string {
   const rows = hunk.lines
-    .map((line) => renderDiffLineRow(file, line, commentMap))
+    .map((line) => renderDiffLineRow(file, line, annotationMap, commentMap))
     .join("\n");
   return `<div class="hunk-header">${escapeHtml(hunk.hunkId)} · ${escapeHtml(hunk.header)}</div>
 <div class="diff-scroll">
@@ -188,7 +250,8 @@ function renderGroupFile(
   file: FileDiff,
   hunkIds: readonly string[] | undefined,
   note: string | undefined,
-  commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
 ): string {
   const pathLabel =
@@ -200,12 +263,12 @@ function renderGroupFile(
     : hunksToRender.length === 0
       ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>`
       : hunksToRender
-          .map((hunk) => renderHunk(file, hunk, commentMap))
+          .map((hunk) => renderHunk(file, hunk, annotationMap, commentMap))
           .join("\n");
 
   const noteBanner =
     note !== undefined && note.trim().length > 0
-      ? `<div class="file-note">${escapeHtml(note)}</div>`
+      ? `<div class="file-note"><strong>Author Note:</strong> ${escapeHtml(note)}</div>`
       : "";
 
   const fileIdAttr = seenFileIds.has(file.fileId)
@@ -218,8 +281,7 @@ function renderGroupFile(
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       <strong>${escapeHtml(pathLabel)}</strong>
-      <span class="badge">${escapeHtml(file.status)}</span>
-      <span class="badge">${escapeHtml(file.category)}</span>
+      <span class="muted">${escapeHtml(file.status)}</span>
     </div>
     <div>
       <span class="stat-add">+${file.additions}</span>
@@ -232,9 +294,12 @@ function renderGroupFile(
 }
 
 function renderTopicGroup(
-  group: TopicGroup,
+  group: BriefGroup,
+  groupRisk: RiskSeverity | undefined,
+  hasFinding: boolean,
   fileByPath: ReadonlyMap<string, FileDiff>,
-  commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  annotationMap: ReadonlyMap<string, readonly AuthorAnnotation[]>,
+  commentMap: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
 ): string {
   const filesHtml = group.files
@@ -248,35 +313,147 @@ function renderTopicGroup(
         file,
         ref.hunkIds,
         ref.note,
+        annotationMap,
         commentMap,
         seenFileIds,
       );
     })
     .join("\n");
 
-  return `<section class="card topic-group" data-group-id="${escapeHtml(group.id)}">
-  <div class="card-header">
-    <div class="group-title-wrap">
-      <span class="order-badge">#${group.order}</span>
+  const riskBadge =
+    groupRisk === undefined
+      ? ""
+      : groupRisk === "low"
+        ? `<span class="muted">low risk</span>`
+        : `<span class="quiet-tag ${severityTagClass(groupRisk)}"><span class="status-dot ${groupRisk === "high" ? "status-dot-danger" : "status-dot-warn"}"></span>${escapeHtml(groupRisk)} risk</span>`;
+
+  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}">
+  <div class="group-head">
+    <div class="group-head-main">
+      <span class="group-num">#${group.order}</span>
       <h3>${escapeHtml(group.title)}</h3>
-      <span class="badge badge-${escapeHtml(group.risk)}">risk: ${escapeHtml(group.risk)}</span>
+      ${riskBadge}
     </div>
     <label class="review-checkbox-label">
       <input type="checkbox" data-group-toggle="${escapeHtml(group.id)}">
       Reviewed
     </label>
   </div>
-  <div class="card-body">
-    <div>${escapeHtml(group.summary)}</div>
-  </div>
+  <div class="group-summary">${escapeHtml(group.summary)}</div>
   ${filesHtml}
 </section>`;
 }
 
-/** Renders a self-contained single-file HTML review brief from a DiffPacket and validated ReviewDocument. */
+function renderActionNeededSection(
+  review: ReviewDocument,
+  fileIdByPath: ReadonlyMap<string, string>,
+): string {
+  const sortedRisks = [...review.risks].sort(
+    (a, b) => RISK_RANK[a.severity] - RISK_RANK[b.severity],
+  );
+
+  const risksHtml =
+    sortedRisks.length > 0
+      ? `<div class="compact-list">
+  ${sortedRisks
+    .map((risk: RiskItem) => {
+      const openAttr = risk.severity === "high" ? " open" : "";
+      const tagClass = severityTagClass(risk.severity);
+      return `<div class="compact-row risk-item" data-risk-id="${escapeHtml(risk.id)}">
+  <details class="compact-details"${openAttr}>
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <span class="quiet-tag ${tagClass}">${escapeHtml(risk.severity)}</span>
+        <span class="compact-summary-title">${escapeHtml(risk.id)}: ${escapeHtml(risk.title)}</span>
+        ${renderEvidenceLinks(risk.evidence, fileIdByPath)}
+      </div>
+      <div class="whisper-actions">
+        <button type="button" class="whisper-btn triage-btn" data-triage-type="risk" data-triage-id="${escapeHtml(risk.id)}" data-triage="fix" aria-pressed="${risk.severity === "high" ? "true" : "false"}">Fix</button>
+        <button type="button" class="whisper-btn triage-btn" data-triage-type="risk" data-triage-id="${escapeHtml(risk.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
+      </div>
+    </summary>
+    <div class="compact-body">
+      <div>${escapeHtml(risk.detail)}</div>
+    </div>
+  </details>
+</div>`;
+    })
+    .join("\n  ")}
+</div>`
+      : `<div class="muted">No risks flagged by independent review. ${escapeHtml(review.overview)}</div>`;
+
+  const concernCount = review.rubric.filter(
+    (r) => r.status === "concern",
+  ).length;
+  const passCount = review.rubric.filter((r) => r.status === "pass").length;
+  const naCount = review.rubric.filter((r) => r.status === "n/a").length;
+  const rubricSummaryParts = [
+    `${concernCount} concern${concernCount === 1 ? "" : "s"}`,
+    `${passCount} pass`,
+    ...(naCount > 0 ? [`${naCount} n/a`] : []),
+  ];
+
+  const rubricItemsHtml = review.rubric
+    .map((entry, idx) => {
+      const statusClass =
+        entry.status === "concern" ? "quiet-tag tag-danger" : "quiet-tag";
+      return `<li>
+  <code>${idx + 1}. ${escapeHtml(entry.aspect)}</code>
+  <span class="${statusClass}">${escapeHtml(entry.status)}</span>
+  <span>${escapeHtml(entry.rationale)}</span>
+</li>`;
+    })
+    .join("\n");
+
+  return `<section id="sec-actions" class="doc-section">
+  <div class="section-title-bar">
+    <h2 class="doc-h2">Action Needed</h2>
+    <span class="doc-hint">${sortedRisks.length} finding(s) · ${escapeHtml(review.verdict)}</span>
+  </div>
+  ${risksHtml}
+  <details class="rubric-disclosure">
+    <summary>
+      <span>6-Aspect Rubric: ${escapeHtml(rubricSummaryParts.join(" · "))}</span>
+      <span>展開 &#9662;</span>
+    </summary>
+    <ul class="rubric-list">
+      ${rubricItemsHtml}
+    </ul>
+  </details>
+</section>`;
+}
+
+function renderVerificationListItems(items: readonly string[]): string {
+  if (items.length === 0) {
+    return `<li class="muted">(none)</li>`;
+  }
+  return items.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n");
+}
+
+function buildIndexMap<T>(
+  items: readonly T[],
+  keyFn: (item: T) => string,
+): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyFn(item);
+    const list = map.get(key);
+    if (list === undefined) {
+      map.set(key, [item]);
+    } else {
+      list.push(item);
+    }
+  }
+  return map;
+}
+
+/** Renders a self-contained single-file HTML report (A3 Brief + v2 Code Diff) from DiffPacket, AuthorBrief, and optional ReviewDocument. */
 export function renderHtmlReport(
   packet: DiffPacket,
-  review: ReviewDocument,
+  brief: AuthorBriefDocument,
+  briefHash: string,
+  review?: ReviewDocument,
 ): string {
   const fileByPath = new Map<string, FileDiff>();
   const fileIdByPath = new Map<string, string>();
@@ -285,111 +462,206 @@ export function renderHtmlReport(
     fileIdByPath.set(file.path, file.fileId);
   }
 
-  const commentMap = new Map<string, LineComment[]>();
-  for (const comment of review.comments) {
-    const key = commentAnchorKey(comment.path, comment.side, comment.line);
-    const list = commentMap.get(key);
-    if (list === undefined) {
-      commentMap.set(key, [comment]);
-    } else {
-      list.push(comment);
-    }
+  const annotationMap = buildIndexMap(brief.annotations, (a) =>
+    anchorKey(a.path, a.side, a.line),
+  );
+  const commentMap = buildIndexMap(review?.comments ?? [], (c) =>
+    anchorKey(c.path, c.side, c.line),
+  );
+  const judgmentByIntent = new Map<string, IntentJudgment>();
+  for (const j of review?.intentJudgments ?? []) {
+    judgmentByIntent.set(j.intentId, j);
   }
+  const groupRiskById = new Map<string, RiskSeverity>();
+  for (const gr of review?.groupRisks ?? []) {
+    groupRiskById.set(gr.groupId, gr.risk);
+  }
+  const commentPaths = new Set((review?.comments ?? []).map((c) => c.path));
 
-  const sortedRisks = [...review.risks].sort(
-    (a, b) => RISK_RANK[a.severity] - RISK_RANK[b.severity],
-  );
-  const sortedGroups = [...review.groups].sort((a, b) => a.order - b.order);
-  const mechanicalFiles = packet.files.filter(
-    (f) => f.category === "mechanical" || f.isBinary,
+  const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
+  const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f));
+
+  const pill = verdictPillInfo(review);
+  const workingTreeBadge = packet.includeWorkingTree
+    ? `<span class="quiet-tag tag-accent">+working-tree</span>`
+    : "";
+
+  const changeMapSvg = renderChangeMapSvg(
+    sortedGroups,
+    brief.relations,
+    fileByPath,
+    review !== undefined ? groupRiskById : undefined,
   );
 
-  const intentRows = review.intents
-    .map(
-      (intent) => `<tr>
-  <td><code>${escapeHtml(intent.id)}</code></td>
-  <td>${escapeHtml(intent.statement)}</td>
-  <td><span class="badge badge-${escapeHtml(intent.status)}">${escapeHtml(intent.status)}</span></td>
-  <td>
-    <div>${escapeHtml(intent.rationale)}</div>
-    ${renderEvidenceLinks(intent.evidence, fileIdByPath)}
-  </td>
-  <td>
-    <div class="intent-controls">
-      <div class="intent-decision-group">
-        <button type="button" class="btn btn-sm decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
-        <button type="button" class="btn btn-sm decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
+  const tocItems = [
+    `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
+    ...(sortedGroups.length > 0
+      ? [`<a class="toc-link" href="#sec-map">Change Map</a>`]
+      : []),
+    ...(review !== undefined
+      ? [
+          `<a class="toc-link" href="#sec-actions"><span>Action Needed</span>${
+            review.risks.length > 0
+              ? `<span class="toc-badge">${review.risks.length}</span>`
+              : ""
+          }</a>`,
+        ]
+      : []),
+    `<a class="toc-link" href="#sec-intents">Intents</a>`,
+    `<a class="toc-link" href="#sec-decisions">Decisions</a>`,
+    `<a class="toc-link" href="#sec-verification">Verification</a>`,
+  ].join("\n      ");
+
+  const changeMapSection =
+    sortedGroups.length > 0
+      ? `<section id="sec-map" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Change Map</h2>
+          <span class="doc-hint">クリックで Code Diff へ移動</span>
+        </div>
+        <div class="figure-svg-wrap">
+          ${changeMapSvg}
+        </div>
+      </section>`
+      : "";
+
+  const actionNeededSection =
+    review !== undefined ? renderActionNeededSection(review, fileIdByPath) : "";
+
+  const intentRowsHtml = brief.intents
+    .map((intent) => {
+      const judgment = judgmentByIntent.get(intent.id);
+      const statusLabel = judgment !== undefined ? judgment.status : "pending";
+      const statusTagClass =
+        judgment === undefined
+          ? "quiet-tag"
+          : judgment.status === "drift"
+            ? "quiet-tag tag-danger"
+            : judgment.status === "partial" || judgment.status === "unverified"
+              ? "quiet-tag tag-warn"
+              : "quiet-tag";
+      const openByDefault =
+        judgment === undefined || judgment.status !== "aligned";
+
+      const allEvidence = [...intent.evidence, ...(judgment?.evidence ?? [])];
+      const reviewLine =
+        judgment !== undefined
+          ? `<div><strong>Review:</strong> ${escapeHtml(judgment.rationale)}</div>`
+          : "";
+
+      return `<div class="compact-row">
+  <details class="compact-details"${openByDefault ? " open" : ""}>
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <code>${escapeHtml(intent.id)}</code>
+        <span class="${statusTagClass}">${escapeHtml(statusLabel)}</span>
+        <span class="compact-summary-title">${escapeHtml(intent.statement)}</span>
+        ${renderEvidenceLinks(allEvidence, fileIdByPath)}
       </div>
-      <input type="text" class="inline-input" data-intent-note="${escapeHtml(intent.id)}" placeholder="Optional note...">
+    </summary>
+    <div class="compact-body">
+      <div><strong>Author:</strong> ${escapeHtml(intent.authorSummary)}</div>
+      ${reviewLine}
+      <div class="intent-inline-controls">
+        <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
+        <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
+        <input type="text" class="inline-input" data-intent-note="${escapeHtml(intent.id)}" placeholder="Optional note...">
+      </div>
     </div>
-  </td>
-</tr>`,
-    )
+  </details>
+</div>`;
+    })
     .join("\n");
 
-  const risksSection =
-    sortedRisks.length > 0
-      ? `<section class="card">
-  <div class="card-header"><h2>Risks &amp; Unverified Assumptions</h2></div>
-  <div class="risk-list">
-    ${sortedRisks
-      .map(
-        (risk) => `<div class="risk-item">
-      <div class="risk-item-head">
-        <span class="badge badge-${escapeHtml(risk.severity)}">${escapeHtml(risk.severity)}</span>
-        <span>${escapeHtml(risk.title)}</span>
+  const decisionsBodyHtml =
+    brief.decisions.length > 0
+      ? `<div class="compact-list">
+  ${brief.decisions
+    .map(
+      (d) => `<div class="compact-row">
+  <details class="compact-details">
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <span class="compact-summary-title">${escapeHtml(d.id)}: ${escapeHtml(d.title)}</span>
+        <span class="compact-summary-note">— ${escapeHtml(d.choice)}</span>
+        ${renderEvidenceLinks(d.evidence, fileIdByPath)}
       </div>
-      <p>${escapeHtml(risk.detail)}</p>
-      ${renderEvidenceLinks(risk.evidence, fileIdByPath)}
-    </div>`,
-      )
-      .join("\n")}
-  </div>
-</section>`
-      : "";
+    </summary>
+    <div class="compact-body">
+      <div><strong>Choice:</strong> ${escapeHtml(d.choice)}</div>
+      <div><strong>Why:</strong> ${escapeHtml(d.reason)}</div>
+      <div><strong>Alternatives:</strong> ${escapeHtml(d.alternatives)}</div>
+    </div>
+  </details>
+</div>`,
+    )
+    .join("\n  ")}
+</div>`
+      : `<div class="muted">${escapeHtml(brief.noDecisionsReason ?? "No architectural decisions recorded.")}</div>`;
+
+  const jumpPillsHtml = sortedGroups
+    .map(
+      (g) =>
+        `<button type="button" class="jump-pill" data-jump-group="${escapeHtml(g.id)}">#${g.order} ${escapeHtml(g.title)}</button>`,
+    )
+    .join("\n        ");
 
   const seenFileIds = new Set<string>();
   const groupsHtml =
     sortedGroups.length > 0
       ? sortedGroups
-          .map((g) => renderTopicGroup(g, fileByPath, commentMap, seenFileIds))
+          .map((g) => {
+            const gRisk = groupRiskById.get(g.id);
+            const hasComment = g.files.some((ref) =>
+              commentPaths.has(ref.path),
+            );
+            const hasFinding =
+              gRisk === "high" || gRisk === "medium" || hasComment;
+            return renderTopicGroup(
+              g,
+              gRisk,
+              hasFinding,
+              fileByPath,
+              annotationMap,
+              commentMap,
+              seenFileIds,
+            );
+          })
           .join("\n")
-      : `<section class="card"><div class="card-body"><div class="empty-note">No non-mechanical changes to review.</div></div></section>`;
+      : `<section class="topic-group"><div class="empty-note">No non-mechanical changes to review.</div></section>`;
 
   const mechanicalSection =
     mechanicalFiles.length > 0
-      ? `<section class="card">
-  <details class="mechanical-details">
-    <summary>Mechanical / Low-Risk Changes (${mechanicalFiles.length} file(s) omitted from reading order)</summary>
-    <ul class="mechanical-list">
-      ${mechanicalFiles
-        .map(
-          (f) => `<li>
-        <span><strong>${escapeHtml(f.path)}</strong> <span class="badge">${escapeHtml(f.categoryReason)}</span></span>
-        <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
-      </li>`,
-        )
-        .join("\n")}
-    </ul>
-  </details>
-</section>`
+      ? `<details class="mechanical-details">
+      <summary>Mechanical / Low-Risk Changes (${mechanicalFiles.length} file(s) omitted from reading order)</summary>
+      <ul class="mechanical-list">
+        ${mechanicalFiles
+          .map(
+            (f) => `<li>
+          <span><strong>${escapeHtml(f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
+          <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
+        </li>`,
+          )
+          .join("\n        ")}
+      </ul>
+    </details>`
       : "";
 
-  const embeddedPayload = {
-    packetHash: packet.packetHash,
-    repoName: packet.repoName,
-    baseRef: packet.baseRef,
-    headRef: packet.headRef,
-    intents: review.intents.map((i) => ({
-      id: i.id,
-      statement: i.statement,
-      status: i.status,
-    })),
+  const bundlePayload = {
+    schemaVersion: "2.0" as const,
+    packet,
+    brief,
+    briefHash,
+    ...(review !== undefined ? { review } : {}),
   };
 
-  const workingTreeBadge = packet.includeWorkingTree
-    ? `<span class="badge badge-question">+working-tree</span>`
-    : "";
+  const statusSubline =
+    review !== undefined
+      ? `Author Brief ＋ Independent Review (${escapeHtml(review.verdict)})`
+      : "Author Brief（Review Pending — run intent-diff-review in a separate session）";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -403,60 +675,130 @@ export function renderHtmlReport(
       if (saved === "light" || saved === "dark") {
         document.querySelector('meta[name="color-scheme"]').setAttribute("content", saved);
       }
-    } catch {}
+    } catch {
+      // ignore SecurityError under restricted file:// storage
+    }
   </script>
   <title>intent-diff: ${escapeHtml(packet.repoName)} (${escapeHtml(packet.baseRef)}..${escapeHtml(packet.headRef)})</title>
   <style>${REPORT_CSS}</style>
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-meta">
+    <div class="topbar-left">
       <span class="repo-title">${escapeHtml(packet.repoName)}</span>
-      <span class="branch-pill">${escapeHtml(packet.baseRef)} &larr; ${escapeHtml(packet.headRef)}</span>
+      <span class="branch-text">${escapeHtml(packet.baseRef)} &larr; ${escapeHtml(packet.headRef)}</span>
       ${workingTreeBadge}
-      <span class="badge badge-${escapeHtml(review.summary.verdict)}">${escapeHtml(review.summary.verdict)}</span>
-      <span class="stat-pill"><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
-      <span id="review-progress" class="stat-pill">0 / ${sortedGroups.length} groups reviewed</span>
+      <span id="review-state-badge" class="${pill.pillClass}">
+        <span class="${pill.dotClass}"></span>
+        <span>${escapeHtml(pill.label)}</span>
+      </span>
     </div>
-    <div class="topbar-actions">
-      <button id="toggle-all-files-btn" type="button" class="btn">Collapse All Files</button>
-      <button id="theme-toggle-btn" type="button" class="btn">Theme</button>
-      <button id="open-feedback-btn" type="button" class="btn btn-primary">Copy Feedback for Agent</button>
+
+    <div class="tab-group" role="tablist" aria-label="Report views">
+      <button id="tab-btn-brief" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-brief">
+        Brief
+      </button>
+      <button id="tab-btn-diff" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-diff">
+        Code Diff <span class="tab-count">${nonMechanicalFiles.length} files</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button id="theme-toggle-btn" type="button" class="btn btn-subtle">Theme</button>
+      <button id="open-feedback-btn" type="button" class="btn btn-primary">Copy Feedback</button>
     </div>
   </header>
 
-  <main class="container">
-    <section class="card">
-      <div class="card-header">
-        <h1>${escapeHtml(review.summary.headline)}</h1>
-        <span class="branch-pill">${escapeHtml(packet.mergeBaseCommit.slice(0, 8))}..${escapeHtml(packet.headCommit.slice(0, 8))}</span>
-      </div>
-      <div class="card-body">
-        <p class="summary-overview">${escapeHtml(review.summary.overview)}</p>
-      </div>
-    </section>
+  <main id="panel-brief" class="editorial-shell" role="tabpanel" aria-labelledby="tab-btn-brief">
+    <nav class="toc-rail" aria-label="Document sections">
+      <div class="toc-heading">Contents</div>
+      ${tocItems}
+    </nav>
 
-    <section class="card">
-      <div class="card-header"><h2>Intent Alignment Matrix</h2></div>
-      <div class="diff-scroll">
-        <table class="intent-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Stated Intent</th>
-              <th>Status</th>
-              <th>Rationale &amp; Evidence</th>
-              <th>Your Check</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${intentRows}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <article class="editorial-doc">
+      <section id="sec-overview" class="doc-section">
+        <div class="doc-title-row">
+          <h1 class="doc-title">${escapeHtml(brief.summary.headline)}</h1>
+          <span class="branch-text">${escapeHtml(packet.mergeBaseCommit.slice(0, 8))}..${escapeHtml(packet.headCommit.slice(0, 8))}</span>
+        </div>
+        <p class="doc-lead">${escapeHtml(brief.summary.overview)}</p>
+        <div class="doc-meta-line">
+          <span><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
+          <span>·</span>
+          <span id="brief-progress-text">0 / ${sortedGroups.length} groups reviewed</span>
+          <span>·</span>
+          <span>${statusSubline}</span>
+        </div>
+      </section>
 
-    ${risksSection}
+      ${changeMapSection}
+      ${actionNeededSection}
+
+      <section id="sec-intents" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Intents</h2>
+          <span class="doc-hint">${brief.intents.length} intent(s)</span>
+        </div>
+        <div class="compact-list">
+          ${intentRowsHtml}
+        </div>
+      </section>
+
+      <section id="sec-decisions" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Design Decisions</h2>
+          <span class="doc-hint">${brief.decisions.length} decision(s)</span>
+        </div>
+        ${decisionsBodyHtml}
+      </section>
+
+      <section id="sec-verification" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Verification</h2>
+          <span class="doc-hint">Verified: ${brief.verification.verified.length} · Unverified: ${brief.verification.unverified.length}</span>
+        </div>
+        <div class="compact-list">
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot" style="background:var(--accent);"></span>
+              <span>Unverified / Assumptions</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.unverified)}
+            </ul>
+          </div>
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot status-dot-ok"></span>
+              <span>Verified</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.verified)}
+            </ul>
+          </div>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
+    <div class="diff-toolbar">
+      <div class="toolbar-group">
+        <span class="muted" style="margin-right:2px;">Jump:</span>
+        ${jumpPillsHtml}
+      </div>
+      <div class="toolbar-group">
+        <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-btn" data-filter="needs-attention" aria-pressed="false">Needs Attention</button>
+        <button type="button" class="filter-btn" data-filter="author-only" aria-pressed="false">Author</button>
+        <button type="button" class="filter-btn" data-filter="reviewer-only" aria-pressed="false">Reviewer</button>
+      </div>
+      <div class="toolbar-group">
+        <label class="review-checkbox-label"><input type="checkbox" id="hide-reviewed-checkbox"> Hide Reviewed</label>
+        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">Collapse All</button>
+      </div>
+    </div>
+
     ${groupsHtml}
     ${mechanicalSection}
   </main>
@@ -464,7 +806,7 @@ export function renderHtmlReport(
   <dialog id="feedback-dialog" closedby="any" aria-labelledby="feedback-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-head">
-        <h2 id="feedback-dialog-title">Feedback for Coding Agent</h2>
+        <h2 id="feedback-dialog-title">Feedback for Implementation Agent</h2>
         <button id="close-feedback-btn" type="button" class="btn btn-sm">Close</button>
       </div>
       <label for="general-note"><strong>General Note</strong></label>
@@ -481,7 +823,7 @@ export function renderHtmlReport(
     </div>
   </dialog>
 
-  <script id="intent-diff-data" type="application/json">${serializeJsonForScript(embeddedPayload)}</script>
+  <script id="intent-diff-bundle" type="application/json">${serializeJsonForScript(bundlePayload)}</script>
   <script>${CLIENT_SCRIPT}</script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 {
   "name": "intent-diff",
-  "version": "0.1.0",
-  "description": "Local pre-push review tool that compares changes against the merge target and generates a serverless single-file HTML brief with AI review comments.",
+  "version": "0.2.0",
+  "description": "Local pre-push review tool that compares changes against the merge target and generates a serverless single-file HTML author brief + independent review report.",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/main.js",
-    "bundle:skill": "esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff/scripts/intent-diff.mjs && chmod +x skills/intent-diff/scripts/intent-diff.mjs",
+    "bundle:skill": "esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff/scripts/intent-diff.mjs && esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff-review/scripts/intent-diff.mjs && chmod +x skills/intent-diff/scripts/intent-diff.mjs skills/intent-diff-review/scripts/intent-diff.mjs",
     "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

@@ -1,5 +1,12 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 export class FileSystemError extends Error {
   constructor(message: string) {
@@ -8,16 +15,19 @@ export class FileSystemError extends Error {
   }
 }
 
-/** Reads and parses a JSON file from disk with contextual errors. */
-export function readJsonFile(filePath: string): unknown {
-  let raw: string;
+/** Reads UTF-8 text from disk with contextual errors. */
+export function readTextFile(filePath: string): string {
   try {
-    raw = readFileSync(filePath, "utf8");
+    return readFileSync(filePath, "utf8");
   } catch (err: unknown) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new FileSystemError(`Failed to read "${filePath}": ${detail}`);
   }
+}
 
+/** Reads and parses a JSON file from disk with contextual errors. */
+export function readJsonFile(filePath: string): unknown {
+  const raw = readTextFile(filePath);
   try {
     return JSON.parse(raw) as unknown;
   } catch (err: unknown) {
@@ -34,5 +44,28 @@ export function writeTextFile(filePath: string, content: string): void {
   } catch (err: unknown) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new FileSystemError(`Failed to write "${filePath}": ${detail}`);
+  }
+}
+
+/** Atomically writes UTF-8 text via a sibling temporary file + rename. */
+export function writeTextFileAtomic(filePath: string, content: string): void {
+  const dir = dirname(filePath);
+  const rand = randomBytes(6).toString("hex");
+  const tempPath = join(dir, `.intent-diff-tmp-${process.pid}-${rand}`);
+
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(tempPath, content, { encoding: "utf8", flag: "wx" });
+    renameSync(tempPath, filePath);
+  } catch (err: unknown) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+      // ignore cleanup error if temp file was never created
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(
+      `Failed to atomically write "${filePath}": ${detail}`,
+    );
   }
 }

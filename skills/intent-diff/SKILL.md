@@ -1,22 +1,23 @@
 ---
 name: intent-diff
 description: >-
-  Generate a pre-push local HTML review brief comparing the current branch
-  against its merge target so the user can verify AI changes against their
-  stated intent and copy structured feedback back into chat. Use before `git
-  push`, when asked for an intent diff / pre-push review, or to inspect local
-  branch changes in a standalone HTML report.
+  Generate an Author Walkthrough HTML brief (`report.html`) from the
+  implementation session comparing the current branch against its merge target.
+  Explains intent, reading order, change-map relations, design decisions (Why &
+  alternatives), inline code annotations, and verified/unverified facts without
+  self-grading. Pair with `intent-diff-review` in a separate session for
+  independent verification.
 ---
 
-# intent-diff Review Workflow
+# intent-diff Author Brief Workflow
 
-Produce a verified, line-anchored pre-push review brief (`report.html`) from a deterministic `DiffPacket`. Follow the 4-pass decomposition below so every claim and comment maps verbatim to extracted diff lines.
+Produce a verified, line-anchored Author Walkthrough HTML (`report.html`) from a deterministic `DiffPacket` and `Worksheet`. Keep evaluation strictly separate: **never** write self-verdicts (`ready`/`block`), alignment statuses, or self-review risks here—those belong to `intent-diff-review` in a separate session.
 
 ## Step 0: Preflight & Bundled CLI Resolution
 
 This skill bundles a standalone ESM CLI at `scripts/intent-diff.mjs` inside the same directory as this `SKILL.md` (`<skill-dir>`). Using the co-located bundle guarantees schema and CLI version parity without separate installation (requires only Node.js `>=22` and `git`).
 
-1. Resolve `<skill-dir>` (the directory containing this `SKILL.md`) and verify the bundled CLI runs:
+1. Verify the bundled CLI runs:
 
 ```sh
 node <skill-dir>/scripts/intent-diff.mjs --version
@@ -25,14 +26,14 @@ node <skill-dir>/scripts/intent-diff.mjs --version
 2. Only if `<skill-dir>/scripts/intent-diff.mjs` is missing, fall back to `intent-diff --version` on `PATH`.
 3. If neither is runnable, stop and report the missing Node.js `>=22` or CLI requirement to the user — never fabricate an HTML report manually.
 
-Let `CLI="node <skill-dir>/scripts/intent-diff.mjs"` in the steps below.
+## Step 1: Extract the Deterministic Diff Packet & Worksheet
 
-## Step 1: Extract the Deterministic Diff Packet
-
-Run the CLI in the target repository (prefer writing intermediate files to a temporary or scratch directory rather than polluting the repo working tree):
+Run the CLI in the target repository (write intermediate files to `/tmp` or a scratch directory rather than polluting the repo working tree):
 
 ```sh
-node <skill-dir>/scripts/intent-diff.mjs extract --out /tmp/intent-diff-packet.json
+node <skill-dir>/scripts/intent-diff.mjs extract \
+  --out /tmp/intent-diff-packet.json \
+  --worksheet /tmp/intent-diff-worksheet.json
 ```
 
 Useful flags:
@@ -40,99 +41,105 @@ Useful flags:
 - `--working-tree`: include uncommitted tracked/staged edits alongside committed branch changes.
 - `--cwd <dir>`: target repository path.
 
-If the repo has zero changed files (`files: []`), stop and inform the user there is nothing to review.
+If `/tmp/intent-diff-packet.json` has zero changed files (`files: []`), stop and inform the user there is nothing to review.
 
-## Step 2: Gather Stated User Intents
+## Step 2: Fill `brief.json` Using the Worksheet Scaffold
 
-List the user's explicit goals from the conversation (e.g., `I1`, `I2`, ...).
-- If an intent was not explicitly discussed, mark its status `unverified` or infer conservatively from commit messages and note that in `rationale`. Never fabricate alignment.
+Read `/tmp/intent-diff-worksheet.json` (and `/tmp/intent-diff-packet.json` for diff lines). Start from `worksheet.skeleton` and follow the checklist below so output quality stays consistent regardless of model size:
 
-## Step 3: 4-Pass Structured Review Decomposition
+1. **Summary (`summary`)**:
+   - Write a concise `headline` and 1–3 sentence `overview` describing what changed and where to focus.
+2. **Stated Intents (`intents`)**:
+   - List each explicit user goal from the conversation (`I1`, `I2`, ...). If none were stated, derive conservatively from commit messages and note that in `authorSummary`.
+   - Include `authorSummary` (how the implementation addresses it) and `evidence` anchors (`{ path, side, line }` or `{ path }`).
+3. **Reading-Order Groups (`groups`) & Change Map (`relations`)**:
+   - Assign **every** file in `worksheet.files` (all non-mechanical files, including 0-hunk mode/empty changes) to at least one group numbered strictly `1..N` (core behavior / highest complexity first, tests and docs after).
+   - Omit `worksheet.omittedMechanicalFiles`; the renderer collapses them automatically.
+   - Add concise `relations` edges (`{ from, to, label }`, e.g. `validates`, `calls`, `tests`) between groups to generate the Change Map SVG (`from !== to`).
+4. **Design Decisions (`decisions` or `noDecisionsReason`)**:
+   - For each non-trivial choice, record `id`, `title`, `choice`, `reason` (Why), `alternatives` (what was rejected and why), and `evidence`.
+   - If the change is purely mechanical/trivial with no design choices, leave `decisions: []` and provide a concrete `noDecisionsReason` (>= 10 characters).
+5. **Verification Facts (`verification`)**:
+   - List only checks/commands actually executed and observed in `verification.verified`.
+   - Explicitly list untested paths, environment assumptions, or skipped checks in `verification.unverified`.
+6. **GitHub-Style Inline Code Annotations (`annotations`)**:
+   - Copy `packetHash`, `path`, `hunkId`, `side`, and `line` integers **verbatim** from `worksheet.files` (`validOldLines` / `validNewLines`) — never count diff lines manually.
+   - Use `kind`: `why` (design intent), `tradeoff` (pros/cons), `walkthrough` (control flow), or `assumption` (runtime premise).
+   - **Quality Gate**: Every substantive code file (`requiresExplanation: true` in `worksheet.files`) must have at least 1 inline annotation (or a non-empty `note` on its `groups[].files[]` ref).
 
-Read `/tmp/intent-diff-packet.json` and build `review.json` in four passes. Copy `packetHash`, `path`, `hunkId`, `side`, and `line` integers **verbatim** from `packet.json` — never count diff lines manually.
+Run `node <skill-dir>/scripts/intent-diff.mjs schema --kind brief` at any time to inspect the full JSON Schema, or `validate-brief --packet ... --brief ...` to check without rendering HTML.
 
-1. **Pass 1 — Reading-Order Groups (`groups`)**:
-   - Assign **every** file with `contentOmitted: false` (`code` and `doc`, including 0-hunk mode/empty changes) to at least one group.
-   - Omit `mechanical` / binary files (`contentOmitted: true`) from `groups`; the renderer automatically places them in a collapsed section.
-   - Number `order` strictly `1..N` in recommended review order (core logic / highest risk first, supporting tests and docs after).
-   - If splitting a multi-hunk file across groups, specify `hunkIds` explicitly so all `hunkId` values of that file are covered across groups.
-2. **Pass 2 — Intent Alignment (`intents`)**:
-   - Evaluate each stated intent as `aligned`, `partial`, `drift`, or `unverified`.
-   - Attach `evidence` anchors (`{ path, side, line }` or `{ path }`).
-3. **Pass 3 — Risks & Unverified Assumptions (`risks`)**:
-   - Record concrete regressions, missing edge cases, security/boundary concerns, or unverified runtime assumptions with `severity` (`high` | `medium` | `low`).
-4. **Pass 4 — Inline Line Comments (`comments`)**:
-   - Add concise comments (`intent-check` | `risk` | `question` | `note`) only where they clarify non-obvious behavior, intent alignment, or risk.
-   - Use `side: "new"` with `newLine` (for `add`/`context` lines) or `side: "old"` with `oldLine` (for `delete` lines).
-
-Run `node <skill-dir>/scripts/intent-diff.mjs schema` at any time to inspect the full JSON Schema, or `validate --packet ... --review ...` to check without building HTML.
-
-### Minimal Valid `review.json` Example
+### Minimal Valid `brief.json` Example
 
 ```json
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "packetHash": "<exact 64-hex packetHash from packet.json>",
   "summary": {
-    "headline": "Short summary of the branch changes",
-    "overview": "1-3 sentences explaining what changed and key review focus.",
-    "verdict": "ready"
+    "headline": "Add empty-username guard on login",
+    "overview": "Rejects empty usernames early in login before hitting session lookup."
   },
   "intents": [
     {
       "id": "I1",
-      "statement": "User's stated requirement",
-      "status": "aligned",
-      "rationale": "Implemented in src/auth.ts and covered by unit test.",
-      "evidence": [{ "path": "src/auth.ts", "side": "new", "line": 12 }]
-    }
-  ],
-  "risks": [
-    {
-      "id": "R1",
-      "severity": "low",
-      "title": "Optional risk or assumption",
-      "detail": "What could break or was not exercised.",
-      "evidence": [{ "path": "src/auth.ts", "side": "new", "line": 18 }]
+      "statement": "Reject empty username on login",
+      "authorSummary": "Added an explicit falsy check at the start of login().",
+      "evidence": [{ "path": "src/auth.ts", "side": "new", "line": 2 }]
     }
   ],
   "groups": [
     {
       "id": "G1",
       "order": 1,
-      "title": "Core behavior change",
-      "summary": "Why these files should be read first.",
-      "risk": "medium",
+      "title": "Login validation guard",
+      "summary": "Core authentication input guard.",
       "files": [{ "path": "src/auth.ts" }]
     }
   ],
-  "comments": [
+  "relations": [],
+  "decisions": [
     {
-      "id": "C1",
+      "id": "D1",
+      "title": "Return boolean instead of throwing",
+      "choice": "Return false on empty username",
+      "reason": "Matches existing login() return contract without breaking callers.",
+      "alternatives": "Throwing ValidationError would require updating all route handlers.",
+      "evidence": [{ "path": "src/auth.ts", "side": "new", "line": 2 }]
+    }
+  ],
+  "verification": {
+    "verified": ["npm test -- test/auth.test.ts: 3 passed"],
+    "unverified": ["Production middleware caller behavior under whitespace-only strings"]
+  },
+  "annotations": [
+    {
+      "id": "A1",
       "path": "src/auth.ts",
       "side": "new",
-      "line": 12,
-      "kind": "intent-check",
-      "body": "Enforces I1 before persisting session state."
+      "line": 2,
+      "kind": "why",
+      "body": "Enforces I1 early so empty usernames never reach session lookup."
     }
   ]
 }
 ```
 
-## Step 4: Validate and Build the HTML Brief
+## Step 3: Validate and Build the Author Brief HTML
 
-Write `review.json` (e.g., `/tmp/intent-diff-review.json`) and run:
+Write `brief.json` (e.g., `/tmp/intent-diff-brief.json`) and run:
 
 ```sh
 node <skill-dir>/scripts/intent-diff.mjs build \
   --packet /tmp/intent-diff-packet.json \
-  --review /tmp/intent-diff-review.json \
+  --brief /tmp/intent-diff-brief.json \
   --out /tmp/intent-diff-report.html
 ```
 
-- `build` enforces schema, `packetHash`, file/hunk/line anchor validity, and full non-mechanical file coverage before emitting HTML.
-- If validation fails, read the `[CODE]` and `hint` fields (e.g., `Valid new lines: ...`, `UNCOVERED_FILE`), fix `review.json`, and re-run (up to 2 repair retries).
+- `build` validates schema, `packetHash`, file/hunk/line anchors, group relations, explanation coverage, and decisions/verification gates before writing HTML atomically.
+- If validation fails, read the `[CODE]` and `hint` fields (e.g., `Valid new lines: ...`, `MISSING_FILE_EXPLANATION`), repair `brief.json`, and re-run (up to 2 repair retries).
 
-## Step 5: Deliver the Report to the User
+## Step 4: Deliver the Brief & Hand Off to Separate Review
 
-Share a clickable `file://` link to the generated HTML report (e.g., `[intent-diff-report.html](file:///tmp/intent-diff-report.html)`), briefly summarize the verdict and any `drift`/`unverified` intents or `high` risks, and remind the user they can add line notes in the browser and click **Copy Feedback for Agent** to paste structured Markdown back.
+Share a clickable `file://` link to the generated HTML report (e.g., `[intent-diff-report.html](file:///tmp/intent-diff-report.html)`), briefly summarize the stated intents and `verification.unverified` gaps, and tell the user:
+1. They can run `intent-diff-review` in a **separate session** pointing at that HTML file path to perform an independent review.
+2. Once `intent-diff-review` completes, they only need to **reload the browser tab** to see the merged review findings, and use **Copy Feedback** to paste accepted fixes back into this implementation session.

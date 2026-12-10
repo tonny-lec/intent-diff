@@ -1,265 +1,311 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import vm from "node:vm";
+import {
+  type AuthorBriefDocument,
+  computeBriefHash,
+} from "../src/domain/brief-schema.js";
+import { extractBundleFromHtml } from "../src/domain/bundle-schema.js";
 import { buildDiffPacket } from "../src/domain/diff-parser.js";
-import type { ReviewDocument } from "../src/domain/review-schema.js";
+import {
+  type ReviewDocument,
+  RUBRIC_ASPECTS,
+} from "../src/domain/review-schema.js";
 import { CLIENT_SCRIPT } from "../src/render/client-script.js";
 import { renderHtmlReport } from "../src/render/html-renderer.js";
 
-describe("renderHtmlReport", () => {
-  it("renders self-contained HTML with escaped XSS payloads, valid JS, ordered groups, inline comments, and collapsed mechanical section", () => {
-    const xssPayload = '</script><img src=x onerror="alert(1)">';
-    const rawDiff = [
-      "diff --git a/src/app.ts b/src/app.ts",
-      "--- a/src/app.ts",
-      "+++ b/src/app.ts",
-      "@@ -1,2 +1,3 @@",
-      " const safe = 1;",
-      `-const oldVal = "old";`,
-      `+const newVal = "${xssPayload}";`,
-      "+const after = true;",
-      "diff --git a/docs/guide.md b/docs/guide.md",
-      "--- a/docs/guide.md",
-      "+++ b/docs/guide.md",
-      "@@ -1 +1 @@",
-      "-old doc",
-      "+new doc",
-      "diff --git a/package-lock.json b/package-lock.json",
-      "--- a/package-lock.json",
-      "+++ b/package-lock.json",
-      "@@ -1 +1 @@",
-      "-{}",
-      '+{"lockfileVersion":3}',
-    ].join("\n");
+function buildTestFixtures() {
+  const xssPayload = '</script><img src=x onerror="alert(1)">';
+  const rawDiff = [
+    "diff --git a/src/app.ts b/src/app.ts",
+    "--- a/src/app.ts",
+    "+++ b/src/app.ts",
+    "@@ -1,2 +1,3 @@",
+    " const safe = 1;",
+    `-const oldVal = "old";`,
+    `+const newVal = "${xssPayload}";`,
+    "+const after = true;",
+    "diff --git a/docs/guide.md b/docs/guide.md",
+    "--- a/docs/guide.md",
+    "+++ b/docs/guide.md",
+    "@@ -1 +1 @@",
+    "-old doc",
+    "+new doc",
+    "diff --git a/package-lock.json b/package-lock.json",
+    "--- a/package-lock.json",
+    "+++ b/package-lock.json",
+    "@@ -1 +1 @@",
+    "-{}",
+    '+{"lockfileVersion":3}',
+  ].join("\n");
 
-    const packet = buildDiffPacket({
-      rawDiff,
-      repoName: "intent-diff",
-      baseRef: "main",
-      baseCommit: "aaaa1111",
-      mergeBaseCommit: "aaaa1111",
-      headRef: "feat/ui",
-      headCommit: "bbbb2222",
-      includeWorkingTree: false,
-      generatedAt: "2026-12-10T00:00:00.000Z",
-    });
+  const packet = buildDiffPacket({
+    rawDiff,
+    repoName: "intent-diff",
+    baseRef: "main",
+    baseCommit: "aaaa1111",
+    mergeBaseCommit: "aaaa1111",
+    headRef: "feat/ui",
+    headCommit: "bbbb2222",
+    includeWorkingTree: false,
+    generatedAt: "2026-12-10T00:00:00.000Z",
+  });
 
-    const review: ReviewDocument = {
-      schemaVersion: "1.0",
-      packetHash: packet.packetHash,
-      summary: {
-        headline: "UI and docs update",
-        overview: "Updates app value and documentation.",
-        verdict: "needs-attention",
+  const brief: AuthorBriefDocument = {
+    schemaVersion: "2.0",
+    packetHash: packet.packetHash,
+    summary: {
+      headline: "UI and docs update",
+      overview: "Updates app value and documentation.",
+    },
+    intents: [
+      {
+        id: "I1",
+        statement: `Escape ${xssPayload} safely`,
+        authorSummary: "Added escaped assignment in app.ts.",
+        evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
       },
-      intents: [
-        {
-          id: "I1",
-          statement: `Escape ${xssPayload} safely`,
-          status: "aligned",
-          rationale: "Verified escaping in output.",
-          evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
-        },
-      ],
-      risks: [
-        {
-          id: "R1",
-          severity: "high",
-          title: "Untrusted input check",
-          detail: "Ensure HTML escaping covers script tags.",
-          evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
-        },
-      ],
-      groups: [
-        {
-          id: "G2",
-          order: 2,
-          title: "Second Reading Group",
-          summary: "Docs follow code",
-          risk: "low",
-          files: [{ path: "docs/guide.md" }],
-        },
-        {
-          id: "G1",
-          order: 1,
-          title: "First Reading Group",
-          summary: "Core application change",
-          risk: "high",
-          files: [{ path: "src/app.ts" }],
-        },
-      ],
-      comments: [
-        {
-          id: "C1",
-          path: "src/app.ts",
-          side: "new",
-          line: 2,
-          kind: "risk",
-          body: `Check payload ${xssPayload}`,
-        },
-      ],
-    };
+    ],
+    groups: [
+      {
+        id: "G2",
+        order: 2,
+        title: "Second Reading Group",
+        summary: "Docs follow code",
+        files: [{ path: "docs/guide.md" }],
+      },
+      {
+        id: "G1",
+        order: 1,
+        title: "First Reading Group",
+        summary: "Core application change",
+        files: [{ path: "src/app.ts" }],
+      },
+    ],
+    relations: [{ from: "G1", to: "G2", label: "documented in" }],
+    decisions: [
+      {
+        id: "D1",
+        title: "Inline escaping",
+        choice: "Escape untrusted strings on render",
+        reason: "Prevents XSS inside standalone HTML.",
+        alternatives: "DOMPurify requires bundling external code.",
+        evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
+      },
+    ],
+    verification: {
+      verified: ["npm test: 20 passed"],
+      unverified: ["Safari manual file:// check"],
+    },
+    annotations: [
+      {
+        id: "A1",
+        path: "src/app.ts",
+        side: "new",
+        line: 2,
+        kind: "why",
+        body: `Author explains ${xssPayload}`,
+      },
+    ],
+  };
 
-    const html = renderHtmlReport(packet, review);
+  const briefHash = computeBriefHash(brief);
+  const review: ReviewDocument = {
+    schemaVersion: "2.0",
+    packetHash: packet.packetHash,
+    briefHash,
+    verdict: "needs-attention",
+    overview: "Escaping check flagged one concern.",
+    intentJudgments: [
+      {
+        intentId: "I1",
+        status: "partial",
+        rationale: "Needs explicit script boundary check.",
+        evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
+      },
+    ],
+    rubric: RUBRIC_ASPECTS.map((aspect) =>
+      aspect === "security-reliability"
+        ? {
+            aspect,
+            status: "concern",
+            rationale: "Verify raw script closing sequence.",
+            linkedFindingIds: ["R1", "RC1"],
+          }
+        : { aspect, status: "pass", rationale: "OK" },
+    ),
+    groupRisks: [
+      { groupId: "G1", risk: "high" },
+      { groupId: "G2", risk: "low" },
+    ],
+    risks: [
+      {
+        id: "R1",
+        severity: "high",
+        title: "Untrusted input check",
+        detail: "Ensure HTML escaping covers script tags.",
+        evidence: [{ path: "src/app.ts", side: "new", line: 2 }],
+      },
+    ],
+    comments: [
+      {
+        id: "RC1",
+        path: "src/app.ts",
+        side: "new",
+        line: 2,
+        kind: "contradiction",
+        body: `Reviewer flags ${xssPayload}`,
+      },
+    ],
+  };
+
+  return { xssPayload, packet, brief, briefHash, review };
+}
+
+describe("renderHtmlReport", () => {
+  it("renders pre-review Brief HTML cleanly without prototype chrome, external requests, or XSS", () => {
+    const { xssPayload, packet, brief, briefHash } = buildTestFixtures();
+    const html = renderHtmlReport(packet, brief, briefHash);
 
     assert.ok(html.startsWith("<!DOCTYPE html>"));
     assert.equal(/<script[^>]+src=/i.test(html), false);
     assert.equal(/<link[^>]+href=/i.test(html), false);
     assert.equal(/@import\s+/i.test(html), false);
     assert.equal(/url\(\s*['"]?https?:/i.test(html), false);
-
+    assert.equal(html.includes("toggle-preview-mode-btn"), false);
     assert.equal(html.includes('<img src=x onerror="alert(1)">'), false);
     assert.ok(html.includes("&lt;/script&gt;&lt;img src=x"));
+    assert.ok(html.includes("review pending"));
+    assert.equal(html.includes('id="sec-actions"'), false);
 
-    const dataMatch =
-      /<script id="intent-diff-data" type="application\/json">([\s\S]*?)<\/script>/.exec(
-        html,
-      );
-    assert.ok(dataMatch?.[1]);
-    assert.equal(dataMatch[1].includes("</script>"), false);
-    const decodedData = JSON.parse(dataMatch[1]) as {
-      packetHash: string;
-      intents: Array<{ statement: string }>;
-    };
-    assert.equal(decodedData.packetHash, packet.packetHash);
-    assert.ok(decodedData.intents[0]?.statement.includes(xssPayload));
+    // Unified flat Verification layout (both Unverified and Verified use verify-list)
+    assert.ok(html.includes("Unverified / Assumptions"));
+    assert.ok(html.includes("Verified"));
+    assert.equal(html.match(/<ul class="verify-list">/g)?.length, 2);
+
+    // SVG Change Map rendered with clickable nodes
+    assert.ok(html.includes('class="change-map-svg"'));
+    assert.ok(html.includes('data-jump-group="G1"'));
+    assert.ok(html.includes('data-jump-group="G2"'));
+    assert.ok(html.includes("documented in"));
+
+    const bundle = extractBundleFromHtml(html);
+    assert.equal(bundle.briefHash, briefHash);
+    assert.equal(bundle.review, undefined);
+    assert.ok(bundle.brief.intents[0]?.statement.includes(xssPayload));
 
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     assert.equal(scripts.length, 2);
     for (const match of scripts) {
-      const code = match[1];
-      assert.ok(code !== undefined);
-      assert.doesNotThrow(() => new vm.Script(code));
+      assert.doesNotThrow(() => new vm.Script(match[1] ?? ""));
     }
-
     assert.equal(
       /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(
         CLIENT_SCRIPT,
       ),
       false,
     );
+  });
+
+  it("renders post-review merged HTML with Author+Reviewer inline thread, rubric, Fix/Dismiss, and valid bundle roundtrip", () => {
+    const { packet, brief, briefHash, review } = buildTestFixtures();
+    const html = renderHtmlReport(packet, brief, briefHash, review);
+
+    assert.ok(html.includes('id="sec-actions"'));
+    assert.ok(html.includes("6-Aspect Rubric: 1 concern · 5 pass"));
+    assert.ok(html.includes('data-triage-type="risk" data-triage-id="R1"'));
+    assert.ok(html.includes('data-triage-type="comment" data-triage-id="RC1"'));
 
     const g1Pos = html.indexOf("First Reading Group");
     const g2Pos = html.indexOf("Second Reading Group");
     assert.ok(g1Pos !== -1 && g2Pos !== -1 && g1Pos < g2Pos);
 
     const targetLinePos = html.indexOf('id="line-F3-new-2"');
-    const commentPos = html.indexOf("Check payload &lt;/script&gt;");
+    const authorPos = html.indexOf("Author explains &lt;/script&gt;");
+    const reviewerPos = html.indexOf("Reviewer flags &lt;/script&gt;");
     const nextLinePos = html.indexOf('id="line-F3-new-3"');
     assert.ok(
       targetLinePos !== -1 &&
-        commentPos !== -1 &&
+        authorPos !== -1 &&
+        reviewerPos !== -1 &&
         nextLinePos !== -1 &&
-        targetLinePos < commentPos &&
-        commentPos < nextLinePos,
+        targetLinePos < authorPos &&
+        authorPos < reviewerPos &&
+        reviewerPos < nextLinePos,
     );
 
     assert.ok(html.includes('<details class="mechanical-details">'));
-    assert.equal(
-      html.includes('<details class="mechanical-details" open'),
-      false,
-    );
     assert.ok(html.includes("package-lock.json"));
 
-    assert.ok(html.includes('id="line-F3-old-1"'));
-
-    assert.ok(html.includes('id="toggle-all-files-btn"'));
-    assert.ok(html.includes('class="file-block"'));
-    assert.ok(html.includes('<summary class="file-header">'));
-    assert.ok(html.includes('data-file-collapse-key="G1::src/app.ts"'));
+    const bundle = extractBundleFromHtml(html);
+    assert.equal(bundle.review?.verdict, "needs-attention");
+    assert.equal(bundle.review?.risks[0]?.id, "R1");
   });
 
-  it("renders old-side multiline comments, empty groups notice, and unique file IDs when split across groups", () => {
+  it("handles 0 groups, multi-row 4+ group Change Map, and noDecisionsReason cleanly", () => {
     const packet = buildDiffPacket({
       rawDiff: [
-        "diff --git a/src/mod.ts b/src/mod.ts",
-        "--- a/src/mod.ts",
-        "+++ b/src/mod.ts",
-        "@@ -1,2 +1,2 @@",
-        "-const a = 1;",
-        "+const a = 2;",
-        " export { a };",
-        "@@ -10,2 +10,2 @@",
-        "-const b = 1;",
-        "+const b = 2;",
-        " export { b };",
+        "diff --git a/a.ts b/a.ts",
+        "--- a/a.ts",
+        "+++ b/a.ts",
+        "@@ -1 +1 @@",
+        "-1",
+        "+2",
       ].join("\n"),
       repoName: "intent-diff",
       baseRef: "main",
       baseCommit: "111",
       mergeBaseCommit: "111",
-      headRef: "feat/split",
+      headRef: "feat/empty",
       headCommit: "222",
-      includeWorkingTree: false,
-      generatedAt: "2026-12-10T00:00:00.000Z",
+      includeWorkingTree: true,
     });
 
-    const splitHtml = renderHtmlReport(packet, {
-      schemaVersion: "1.0",
+    const brief: AuthorBriefDocument = {
+      schemaVersion: "2.0",
       packetHash: packet.packetHash,
-      summary: { headline: "Split", overview: "Split hunks", verdict: "ready" },
+      summary: { headline: "Empty", overview: "No groups" },
       intents: [
         {
           id: "I1",
-          statement: "Update constants",
-          status: "aligned",
-          rationale: "Updated a and b",
-          evidence: [{ path: "src/mod.ts", side: "old", line: 1 }],
-        },
-      ],
-      risks: [],
-      groups: [
-        {
-          id: "G1",
-          order: 1,
-          title: "Part A",
-          summary: "H1",
-          risk: "low",
-          files: [{ path: "src/mod.ts", hunkIds: ["H1"] }],
-        },
-        {
-          id: "G2",
-          order: 2,
-          title: "Part B",
-          summary: "H2",
-          risk: "low",
-          files: [{ path: "src/mod.ts", hunkIds: ["H2"] }],
-        },
-      ],
-      comments: [
-        {
-          id: "C1",
-          path: "src/mod.ts",
-          side: "old",
-          line: 1,
-          endLine: 2,
-          kind: "note",
-          body: "Old range note",
-        },
-      ],
-    });
-
-    assert.equal(splitHtml.match(/id="file-F1"/g)?.length, 1);
-    assert.ok(splitHtml.includes("old:L1–L2"));
-    assert.ok(splitHtml.includes("Old range note"));
-
-    const emptyGroupsHtml = renderHtmlReport(packet, {
-      schemaVersion: "1.0",
-      packetHash: packet.packetHash,
-      summary: { headline: "Empty", overview: "No groups", verdict: "ready" },
-      intents: [
-        {
-          id: "I1",
-          statement: "No-op",
-          status: "unverified",
-          rationale: "Empty",
+          statement: "Update value",
+          authorSummary: "Updated a.ts",
           evidence: [],
         },
       ],
-      risks: [],
       groups: [],
-      comments: [],
-    });
-    assert.ok(emptyGroupsHtml.includes("No non-mechanical changes to review."));
+      relations: [],
+      decisions: [],
+      noDecisionsReason: "Simple constant update requiring no design choices.",
+      verification: { verified: [], unverified: ["Manual check pending"] },
+      annotations: [],
+    };
+    const emptyHtml = renderHtmlReport(packet, brief, computeBriefHash(brief));
+    assert.ok(emptyHtml.includes("No non-mechanical changes to review."));
+    assert.ok(emptyHtml.includes("Simple constant update"));
+    assert.ok(emptyHtml.includes("+working-tree"));
+    assert.equal(emptyHtml.includes('id="sec-map"'), false);
+
+    const fourGroups = [1, 2, 3, 4].map((order) => ({
+      id: `G${order}`,
+      order,
+      title: `Group ${order}`,
+      summary: `Summary ${order}`,
+      files: [{ path: "a.ts" }],
+    }));
+    const multiRowHtml = renderHtmlReport(
+      packet,
+      {
+        ...brief,
+        groups: fourGroups,
+        relations: [
+          { from: "G1", to: "G3", label: "non-adjacent" },
+          { from: "G1", to: "G4", label: "cross-row" },
+        ],
+      },
+      computeBriefHash(brief),
+    );
+    assert.ok(multiRowHtml.includes("non-adjacent"));
+    assert.ok(multiRowHtml.includes("cross-row"));
   });
 });

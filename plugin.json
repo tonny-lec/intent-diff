@@ -1,12 +1,12 @@
 {
   "name": "intent-diff",
   "displayName": "intent-diff",
-  "version": "0.1.0",
-  "description": "Local pre-push review tool that compares branch changes against the merge target and generates a self-contained single-file HTML brief with AI review comments.",
+  "version": "0.2.0",
+  "description": "Local pre-push review toolkit with decoupled Author Brief (intent-diff) and Independent Review (intent-diff-review) workflows rendered into a single-file HTML report.",
   "repository": "https://github.com/tonny-lec/intent-diff",
   "suggestedPrompts": [
-    "Run intent-diff against main and generate a pre-push HTML review brief",
+    "Generate an intent-diff Author Brief HTML comparing my branch against main",
     "Compare my uncommitted working-tree changes against main with intent-diff",
-    "Review this branch against my stated goals and highlight any intent drift or risks"
+    "Run intent-diff-review on the generated HTML report in a separate session"
   ]
 }

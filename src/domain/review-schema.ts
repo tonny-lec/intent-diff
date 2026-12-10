@@ -1,41 +1,53 @@
 import { z } from "zod";
+import {
+  EvidenceAnchorSchema,
+  NonEmptyString,
+  RiskSeveritySchema,
+} from "./anchor-schema.js";
 
-const NonEmptyString = z.string().min(1);
+export const RUBRIC_ASPECTS = [
+  "intent-alignment",
+  "correctness-edge-cases",
+  "blast-radius-compatibility",
+  "security-reliability",
+  "author-claim-consistency",
+  "verification-adequacy",
+] as const;
 
-export const EvidenceAnchorSchema = z
-  .object({
-    path: NonEmptyString,
-    side: z.enum(["new", "old"]).optional(),
-    line: z.number().int().positive().optional(),
-  })
-  .refine((a) => (a.line === undefined) === (a.side === undefined), {
-    message: "side and line must be provided together",
-  });
-
+export const RubricAspectSchema = z.enum(RUBRIC_ASPECTS);
+export const RubricStatusSchema = z.enum(["pass", "concern", "n/a"]);
 export const IntentStatusSchema = z.enum([
   "aligned",
   "partial",
   "drift",
   "unverified",
 ]);
-
-export const RiskSeveritySchema = z.enum(["high", "medium", "low"]);
-
 export const VerdictSchema = z.enum(["ready", "needs-attention", "block"]);
-
-export const CommentKindSchema = z.enum([
-  "intent-check",
+export const ReviewCommentKindSchema = z.enum([
+  "contradiction",
   "risk",
+  "drift",
   "question",
   "note",
 ]);
 
-export const IntentItemSchema = z.object({
-  id: NonEmptyString,
-  statement: NonEmptyString,
+export const IntentJudgmentSchema = z.object({
+  intentId: NonEmptyString,
   status: IntentStatusSchema,
   rationale: NonEmptyString,
   evidence: z.array(EvidenceAnchorSchema),
+});
+
+export const RubricEntrySchema = z.object({
+  aspect: RubricAspectSchema,
+  status: RubricStatusSchema,
+  rationale: NonEmptyString,
+  linkedFindingIds: z.array(NonEmptyString).optional(),
+});
+
+export const GroupRiskSchema = z.object({
+  groupId: NonEmptyString,
+  risk: RiskSeveritySchema,
 });
 
 export const RiskItemSchema = z.object({
@@ -46,29 +58,14 @@ export const RiskItemSchema = z.object({
   evidence: z.array(EvidenceAnchorSchema),
 });
 
-export const GroupFileRefSchema = z.object({
-  path: NonEmptyString,
-  hunkIds: z.array(NonEmptyString).min(1).optional(),
-  note: z.string().optional(),
-});
-
-export const TopicGroupSchema = z.object({
-  id: NonEmptyString,
-  order: z.number().int().positive(),
-  title: NonEmptyString,
-  summary: NonEmptyString,
-  risk: RiskSeveritySchema,
-  files: z.array(GroupFileRefSchema).min(1),
-});
-
-export const LineCommentSchema = z
+export const ReviewCommentSchema = z
   .object({
     id: NonEmptyString,
     path: NonEmptyString,
     side: z.enum(["new", "old"]),
     line: z.number().int().positive(),
     endLine: z.number().int().positive().optional(),
-    kind: CommentKindSchema,
+    kind: ReviewCommentKindSchema,
     body: NonEmptyString,
   })
   .refine((c) => c.endLine === undefined || c.endLine >= c.line, {
@@ -77,25 +74,28 @@ export const LineCommentSchema = z
   });
 
 export const ReviewSchema = z.object({
-  schemaVersion: z.literal("1.0"),
+  schemaVersion: z.literal("2.0"),
   packetHash: z.string().regex(/^[0-9a-f]{64}$/),
-  summary: z.object({
-    headline: NonEmptyString,
-    overview: NonEmptyString,
-    verdict: VerdictSchema,
-  }),
-  intents: z.array(IntentItemSchema).min(1),
+  briefHash: z.string().regex(/^[0-9a-f]{64}$/),
+  verdict: VerdictSchema,
+  overview: NonEmptyString,
+  intentJudgments: z.array(IntentJudgmentSchema).min(1),
+  rubric: z.array(RubricEntrySchema).min(1),
+  groupRisks: z.array(GroupRiskSchema),
   risks: z.array(RiskItemSchema),
-  groups: z.array(TopicGroupSchema),
-  comments: z.array(LineCommentSchema),
+  comments: z.array(ReviewCommentSchema),
 });
 
-export type EvidenceAnchor = z.infer<typeof EvidenceAnchorSchema>;
-export type IntentItem = z.infer<typeof IntentItemSchema>;
+export type RubricAspect = z.infer<typeof RubricAspectSchema>;
+export type RubricStatus = z.infer<typeof RubricStatusSchema>;
+export type IntentStatus = z.infer<typeof IntentStatusSchema>;
+export type Verdict = z.infer<typeof VerdictSchema>;
+export type ReviewCommentKind = z.infer<typeof ReviewCommentKindSchema>;
+export type IntentJudgment = z.infer<typeof IntentJudgmentSchema>;
+export type RubricEntry = z.infer<typeof RubricEntrySchema>;
+export type GroupRisk = z.infer<typeof GroupRiskSchema>;
 export type RiskItem = z.infer<typeof RiskItemSchema>;
-export type GroupFileRef = z.infer<typeof GroupFileRefSchema>;
-export type TopicGroup = z.infer<typeof TopicGroupSchema>;
-export type LineComment = z.infer<typeof LineCommentSchema>;
+export type ReviewComment = z.infer<typeof ReviewCommentSchema>;
 export type ReviewDocument = z.infer<typeof ReviewSchema>;
 
 /** Generates the canonical JSON Schema for ReviewDocument. */
