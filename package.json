@@ -7,7 +7,8 @@
     "node": ">=22.0.0"
   },
   "bin": {
-    "intent-diff": "./dist/cli/main.js"
+    "intent-diff": "./dist/cli/main.js",
+    "design-doc": "./dist/cli/design-doc.js"
   },
   "files": [
     "dist",
@@ -16,8 +17,8 @@
     "plugin.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/main.js",
-    "bundle:skill": "esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff/scripts/intent-diff.mjs && esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff-review/scripts/intent-diff.mjs && chmod +x skills/intent-diff/scripts/intent-diff.mjs skills/intent-diff-review/scripts/intent-diff.mjs",
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/main.js dist/cli/design-doc.js",
+    "bundle:skill": "esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff/scripts/intent-diff.mjs && esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff-review/scripts/intent-diff.mjs && esbuild src/cli/design-doc.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/design-doc/scripts/design-doc.mjs && esbuild src/cli/design-doc.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/design-doc-review/scripts/design-doc.mjs && chmod +x skills/intent-diff/scripts/intent-diff.mjs skills/intent-diff-review/scripts/intent-diff.mjs skills/design-doc/scripts/design-doc.mjs skills/design-doc-review/scripts/design-doc.mjs",
     "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
