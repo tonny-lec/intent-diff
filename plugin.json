@@ -2,13 +2,14 @@
   "name": "intent-diff",
   "displayName": "intent-diff",
   "version": "0.3.0",
-  "description": "Local pre-push diff review toolkit (intent-diff / intent-diff-review) and standalone Design Doc authoring & independent review skills (design-doc / design-doc-review).",
+  "description": "Local pre-push diff review toolkit (intent-diff / intent-diff-review), standalone Design Doc skills (design-doc / design-doc-review), and single-file comprehension guide (code-guide).",
   "repository": "https://github.com/tonny-lec/intent-diff",
   "suggestedPrompts": [
     "Generate an intent-diff Author Brief HTML comparing my branch against main",
     "Compare my uncommitted working-tree changes against main with intent-diff",
     "Run intent-diff-review on the generated HTML report in a separate session",
     "Write a Design Doc for a new feature before implementation",
-    "Run an independent design-doc-review on an existing Design Doc in a separate session"
+    "Run an independent design-doc-review on an existing Design Doc in a separate session",
+    "Generate an interactive code-guide HTML walkthrough for a single source file"
   ]
 }

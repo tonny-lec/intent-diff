@@ -107,3 +107,29 @@ design-doc validate-review --doc <path> --review <path> [--json]
 ```
 
 See [skills/design-doc/SKILL.md](skills/design-doc/SKILL.md) and [skills/design-doc-review/SKILL.md](skills/design-doc-review/SKILL.md) for details.
+
+---
+
+## Single-File Code Comprehension Skill (`code-guide`)
+
+This repository also ships `code-guide`, a standalone skill and zero-dependency CLI for reducing **Comprehension Debt**, **Cognitive Debt**, and **Intent Debt** on a single source file—especially AI-generated code or unfamiliar languages/frameworks.
+
+### `code-guide` Workflow
+
+1. **Extract (`code-guide extract`)**:
+   Deterministically extracts line-numbered source lines, `fileSha256`, `gitCommit`, optional `--focus <symbol|start-end>`, and static import/symbol/archetype hints into `packet.json` and a starter `worksheet.json`.
+2. **Ground & Author**:
+   Reads immediate callers, imported types, sibling tests, and recent git log (read-only) to avoid fabricated intent, then populates the 7-section guide JSON (`overview` + flow steps, plain-language `algorithm`, 3-tier `sections` with `fact`/`idiom`/`inference` evidence tags, `boundaries`, universal ↔ language `idioms`, `watchouts`, `vocabulary` with AI prompt phrases, and a collapsible `thoughtExperiment`).
+3. **Validate & Build (`code-guide validate` / `code-guide build`)**:
+   Verifies schema rules, line bounds, symbol grounding, and tier budgets, then builds a self-contained offline Editorial single-column HTML guide paired with a sticky TOC rail and click-synchronized Source Code column (`<slug>-guide.html`, defaulting to `/tmp/`).
+
+### `code-guide` CLI Commands
+
+```sh
+code-guide extract --file <path> [--cwd <dir>] [--focus <symbol|start-end>] [--lang ja|en] [--out <packet.json>] [--worksheet <worksheet.json>]
+code-guide schema [--out <path>]
+code-guide validate --packet <packet.json> --guide <guide.json> [--json]
+code-guide build --packet <packet.json> --guide <guide.json> [--out <html-path>]
+```
+
+See [skills/code-guide/SKILL.md](skills/code-guide/SKILL.md) for details.
