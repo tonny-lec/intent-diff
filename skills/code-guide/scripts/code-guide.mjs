@@ -20410,7 +20410,7 @@ function escapeHtml(value) {
 // src/code-guide/html-renderer.ts
 var JA_LABELS = {
   guideTab: "\u30AC\u30A4\u30C9",
-  sourceTab: "\u30BD\u30FC\u30B9\u30B3\u30FC\u30C9",
+  sourceTab: "\u30B3\u30FC\u30C9",
   tocHeading: "\u76EE\u6B21",
   tocOverview: "\u5168\u4F53\u50CF\u30FB\u5165\u51FA\u529B",
   tocAlgorithm: "\u30A2\u30EB\u30B4\u30EA\u30BA\u30E0",
@@ -20420,10 +20420,13 @@ var JA_LABELS = {
   tocIdioms: "\u666E\u904D\u6982\u5FF5\u30FB\u30A4\u30C7\u30A3\u30AA\u30E0",
   tocWatchouts: "\u524D\u63D0\u30FB\u9055\u548C\u611F",
   tocApplied: "\u8A9E\u5F59\u30FB\u601D\u8003\u5B9F\u9A13",
+  hideCode: "\u30B3\u30FC\u30C9\u3092\u96A0\u3059",
+  showCode: "\u30B3\u30FC\u30C9\u3092\u8868\u793A",
+  autoSyncOn: "\u81EA\u52D5\u8FFD\u5F93: ON",
+  autoSyncOff: "\u81EA\u52D5\u8FFD\u5F93: OFF",
   themeToggle: "\u30C6\u30FC\u30DE",
   linesUnit: "\u884C",
   focusPrefix: "\u7BC4\u56F2",
-  sec1Title: "1. \u5168\u4F53\u50CF\u3068\u5165\u51FA\u529B",
   sec2Algorithm: "2. \u65E5\u672C\u8A9E\u30A2\u30EB\u30B4\u30EA\u30BA\u30E0",
   sec2Declarative: "2. \u5B9A\u7FA9\u3059\u308B\u30EB\u30FC\u30EB\u30FB\u5951\u7D04\u4E00\u89A7",
   sec3Title: "3. \u69CB\u6587\u30FB\u4ED5\u7D44\u307F\u306E\u89E3\u8AAC",
@@ -20439,15 +20442,12 @@ var JA_LABELS = {
   callers: "\u547C\u3073\u51FA\u3057\u5143\uFF08\u88CF\u53D6\u308A\uFF09",
   noCallers: "\u8A72\u5F53\u306A\u3057 / \u30D5\u30A1\u30A4\u30EB\u5358\u4F53\u3067\u306F\u672A\u7279\u5B9A",
   flowTitle: "\u51E6\u7406\u30FB\u30C7\u30FC\u30BF\u30D5\u30ED\u30FC",
-  coreGroupTitle: "\u4E2D\u6838\u30ED\u30B8\u30C3\u30AF",
   supportingGroupTitle: "\u88DC\u52A9\u51E6\u7406",
   boilerplateSummary: (count) => `\u5B9A\u578B\u30FB\u6C7A\u307E\u308A\u6587\u53E5\uFF08${count}\u4EF6\u30FB\u30AF\u30EA\u30C3\u30AF\u3067\u5C55\u958B\uFF09`,
   whatLabel: "\u4F55\u3092\u3057\u3066\u3044\u308B\u304B",
   whyLabel: "\u306A\u305C\u3053\u306E\u66F8\u304D\u65B9\u304B",
   alternativeLabel: "\u5225\u306E\u66F8\u304D\u65B9\u3068\u306E\u6BD4\u8F03",
   traceTitle: "\u30B5\u30F3\u30D7\u30EB\u5024\u30C8\u30EC\u30FC\u30B9",
-  inlineCodeSummary: (range) => `\u8A72\u5F53\u30B3\u30FC\u30C9\u3092\u898B\u308B (${formatLineLabel(range)})`,
-  openInSourceTab: "\u30BD\u30FC\u30B9\u5168\u4F53\u3067\u958B\u304F",
   explicitImport: "\u660E\u793A import",
   implicitFramework: "\u6697\u9ED9\u306EFW\u5951\u7D04",
   noBoundaries: "\u5916\u90E8\u4F9D\u5B58\u30FB\u6697\u9ED9\u5951\u7D04\u306E\u7279\u8A18\u4E8B\u9805\u306A\u3057",
@@ -20466,9 +20466,9 @@ var JA_LABELS = {
   approachLabel: "\u8A2D\u8A08\u4E0A\u306E\u76F4\u3057\u65B9",
   aiPromptExampleLabel: "AI\u3078\u306E\u5177\u4F53\u7684\u6307\u793A\u6587\u4F8B",
   pitfallLabel: "\u58CA\u3057\u3084\u3059\u3044\u6CE8\u610F\u70B9",
-  backToGuide: "\u2190 \u30AC\u30A4\u30C9\u306B\u623B\u308B",
-  clearHighlight: "\u9078\u629E\u89E3\u9664",
-  activeRangeNone: "\u5168\u4F53\u8868\u793A",
+  backToGuide: "\u2190 \u30AC\u30A4\u30C9",
+  clearHighlight: "\u89E3\u9664",
+  activeRangeNone: "\u5168\u4F53",
   archetypes: {
     transform: "\u30C7\u30FC\u30BF\u5909\u63DB",
     workflow: "I/O\u30FB\u5236\u5FA1\u30D5\u30ED\u30FC",
@@ -20508,7 +20508,7 @@ var JA_LABELS = {
 };
 var EN_LABELS = {
   guideTab: "Guide",
-  sourceTab: "Source Code",
+  sourceTab: "Code",
   tocHeading: "Contents",
   tocOverview: "Overview",
   tocAlgorithm: "Algorithm",
@@ -20518,10 +20518,13 @@ var EN_LABELS = {
   tocIdioms: "Idioms",
   tocWatchouts: "Watchouts",
   tocApplied: "Prompting & Quiz",
+  hideCode: "Hide Code",
+  showCode: "Show Code",
+  autoSyncOn: "Auto-sync: ON",
+  autoSyncOff: "Auto-sync: OFF",
   themeToggle: "Theme",
   linesUnit: "lines",
   focusPrefix: "Focus",
-  sec1Title: "1. Overview & Contract",
   sec2Algorithm: "2. Plain-Language Algorithm",
   sec2Declarative: "2. Declared Rules & Contracts",
   sec3Title: "3. Mechanics & Syntax Walkthrough",
@@ -20537,15 +20540,12 @@ var EN_LABELS = {
   callers: "Verified Callers",
   noCallers: "None identified from local grounding",
   flowTitle: "Execution / Data Flow",
-  coreGroupTitle: "Core Mechanics",
   supportingGroupTitle: "Supporting Logic",
   boilerplateSummary: (count) => `Boilerplate & Plumbing (${count} item(s) \u2014 click to expand)`,
   whatLabel: "What it does",
   whyLabel: "Why written this way",
   alternativeLabel: "Compared to alternatives",
   traceTitle: "Sample Data Trace",
-  inlineCodeSummary: (range) => `View source slice (${formatLineLabel(range)})`,
-  openInSourceTab: "Open in Source tab",
   explicitImport: "Explicit Import",
   implicitFramework: "Implicit Framework Contract",
   noBoundaries: "No notable external boundaries.",
@@ -20564,9 +20564,9 @@ var EN_LABELS = {
   approachLabel: "How to Restructure",
   aiPromptExampleLabel: "Example Prompt for AI",
   pitfallLabel: "Easy Pitfall to Avoid",
-  backToGuide: "\u2190 Back to Guide",
+  backToGuide: "\u2190 Guide",
   clearHighlight: "Clear",
-  activeRangeNone: "Full file",
+  activeRangeNone: "All",
   archetypes: {
     transform: "Data Transform",
     workflow: "Workflow & I/O",
@@ -20610,36 +20610,22 @@ function formatLineLabel(range) {
 function renderLineLink(range) {
   return `<button type="button" class="cg-line-link" data-jump-start="${range.startLine}" data-jump-end="${range.endLine}">${escapeHtml(formatLineLabel(range))}</button>`;
 }
+function syncAttrs(range) {
+  if (range === void 0) {
+    return "";
+  }
+  return ` data-sync-start="${range.startLine}" data-sync-end="${range.endLine}"`;
+}
 function renderEvidenceTag(kind, labels) {
   return `<span class="cg-quiet-tag cg-ev-${escapeHtml(kind)}">${escapeHtml(labels.evidence[kind])}</span>`;
 }
 function renderCopyButton(text, labels) {
   return `<button type="button" class="cg-btn cg-btn-sm cg-copy" data-copy-text="${escapeHtml(text)}" data-copy-label="${escapeHtml(labels.copyLabel)}" data-copied-label="${escapeHtml(labels.copiedLabel)}">${escapeHtml(labels.copyLabel)}</button>`;
 }
-function renderInlineSlice(packet, range, labels) {
-  const start = Math.max(1, range.startLine);
-  const end = Math.min(packet.totalLines, range.endLine);
-  const rows = [];
-  for (let lineNum = start; lineNum <= end; lineNum++) {
-    const content = packet.lines[lineNum - 1] ?? "";
-    rows.push(
-      `<tr><td class="cg-snippet-num">${lineNum}</td><td class="cg-snippet-code">${content.length > 0 ? escapeHtml(content) : " "}</td></tr>`
-    );
-  }
-  return `<details class="cg-inline-code">
-  <summary>
-    <span>${escapeHtml(labels.inlineCodeSummary(range))}</span>
-    <span class="cg-inline-actions">${renderLineLink(range)}</span>
-  </summary>
-  <div class="cg-snippet-wrap">
-    <table class="cg-snippet-table"><tbody>${rows.join("")}</tbody></table>
-  </div>
-</details>`;
-}
 function renderFlowTimeline(steps, labels) {
   const items = steps.map((step, index) => {
     const jump = step.lineRange !== void 0 ? renderLineLink(step.lineRange) : "";
-    return `<li class="cg-flow-step cg-flow-${escapeHtml(step.kind)}">
+    return `<li class="cg-flow-step cg-flow-${escapeHtml(step.kind)}"${syncAttrs(step.lineRange)}>
   <span class="cg-flow-dot" aria-hidden="true">${index + 1}</span>
   <div class="cg-flow-content">
     <div class="cg-flow-title-row">
@@ -20658,11 +20644,12 @@ function renderFlowTimeline(steps, labels) {
   <ol class="cg-flow-timeline">${items}</ol>
 </div>`;
 }
-function renderSectionItem(section, packet, labels, compact) {
+function renderSectionItem(section, labels, compact) {
   const symbolsHtml = section.symbols !== void 0 && section.symbols.length > 0 ? `<div class="cg-symbol-row">${section.symbols.map((s) => `<code>${escapeHtml(s)}</code>`).join("")}</div>` : "";
   const evidenceNoteHtml = section.evidenceNote !== void 0 ? `<p class="cg-ev-note">${escapeHtml(section.evidenceNote)}</p>` : "";
   if (compact) {
-    return `<div class="cg-row-item">
+    const syncAttr = section.tier === "supporting" ? syncAttrs(section.lineRange) : "";
+    return `<div class="cg-row-item"${syncAttr}>
   <div class="cg-row-head">
     <div class="cg-row-title">
       <span class="cg-quiet-tag">${escapeHtml(labels.tiers[section.tier])}</span>
@@ -20692,7 +20679,7 @@ function renderSectionItem(section, packet, labels, compact) {
   ).join("")}
     </ol>
   </div>` : "";
-  return `<article class="cg-core-entry">
+  return `<article class="cg-core-entry"${syncAttrs(section.lineRange)}>
   <div class="cg-row-head">
     <div class="cg-row-title">
       <h3 class="cg-h3">${escapeHtml(section.title)}</h3>
@@ -20712,7 +20699,6 @@ function renderSectionItem(section, packet, labels, compact) {
   </div>
   ${altHtml}
   ${traceHtml}
-  ${renderInlineSlice(packet, section.lineRange, labels)}
 </article>`;
 }
 function renderBoundaries(items, labels) {
@@ -20724,7 +20710,7 @@ function renderBoundaries(items, labels) {
     const kindLabel = item.kind === "explicit-import" ? labels.explicitImport : labels.implicitFramework;
     const tagClass = item.kind === "implicit-framework" ? "cg-tag-warn" : "";
     const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
-    return `<div class="cg-row-item">
+    return `<div class="cg-row-item"${syncAttrs(item.lineRange)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag ${tagClass}">${escapeHtml(kindLabel)}</span>
@@ -20744,7 +20730,7 @@ function renderIdioms(items, labels) {
   }
   return `<div class="cg-bar-list">
   ${items.map(
-    (item) => `<div class="cg-bar-item cg-bar-accent">
+    (item) => `<div class="cg-bar-item cg-bar-accent"${syncAttrs(item.lineRange)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag cg-tag-accent">${escapeHtml(labels.idiomAxes[item.axis])}</span>
@@ -20769,7 +20755,7 @@ function renderWatchouts(items, labels) {
     const barClass = item.kind === "failure-mode" ? "cg-bar-danger" : item.kind === "ai-watchout" ? "cg-bar-warn" : "cg-bar-accent";
     const tagClass = item.kind === "failure-mode" ? "cg-tag-danger" : item.kind === "ai-watchout" ? "cg-tag-warn" : "cg-tag-accent";
     const jump = item.lineRange !== void 0 ? renderLineLink(item.lineRange) : "";
-    return `<div class="cg-bar-item ${barClass}">
+    return `<div class="cg-bar-item ${barClass}"${syncAttrs(item.lineRange)}>
     <div class="cg-row-head">
       <div class="cg-row-title">
         <span class="cg-quiet-tag ${tagClass}">${escapeHtml(labels.watchoutKinds[item.kind])}</span>
@@ -20841,11 +20827,11 @@ p { margin: 0; }
   position: sticky;
   top: 0;
   z-index: 30;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 10px 24px;
+  padding: 9px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -20865,7 +20851,7 @@ p { margin: 0; }
   text-overflow: ellipsis;
 }
 .cg-tab-group {
-  display: inline-flex;
+  display: none;
   padding: 3px;
   border-radius: 8px;
   background: var(--surface-subtle);
@@ -20879,14 +20865,13 @@ p { margin: 0; }
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  padding: 4px 14px;
+  padding: 4px 12px;
   border-radius: 6px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
-.cg-tab-btn:hover { color: var(--text); }
 .cg-tab-btn[aria-selected="true"] {
   background: var(--surface);
   color: var(--text);
@@ -20895,55 +20880,60 @@ p { margin: 0; }
 .cg-tab-count { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
 .cg-topbar-right {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 8px;
-}
-@media (max-width: 860px) {
-  .cg-topbar { grid-template-columns: 1fr; justify-items: start; }
-  .cg-topbar-right { justify-content: flex-start; }
+  flex-shrink: 0;
 }
 .cg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 4px 11px;
+  min-height: 28px;
+  padding: 3px 10px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 .cg-btn:hover { background: var(--surface-subtle); }
-.cg-btn-sm { min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.cg-btn-sm { min-height: 24px; padding: 2px 8px; font-size: 11.5px; }
 .cg-btn-subtle {
   border-color: transparent;
   background: transparent;
   color: var(--text-muted);
 }
 .cg-btn-subtle:hover { background: var(--surface-subtle); color: var(--text); }
+.cg-btn.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
-/* Editorial Shell */
-.cg-editorial-shell {
-  max-width: 1000px;
+/* Editorial + Synchronized Code Layout */
+.cg-layout {
+  max-width: 1560px;
   margin: 0 auto;
-  padding: 32px 24px 72px;
   display: grid;
-  grid-template-columns: 185px minmax(0, 740px);
-  gap: 40px;
+  grid-template-columns: 168px minmax(460px, 680px) minmax(420px, 1fr);
+  gap: 0 28px;
   align-items: start;
+  padding-left: 20px;
 }
 .cg-toc-rail {
   position: sticky;
-  top: 74px;
+  top: 52px;
+  padding: 28px 0;
   display: grid;
   gap: 3px;
   font-size: 12.5px;
+  max-height: calc(100vh - 52px);
+  overflow-y: auto;
 }
 .cg-toc-heading {
   font-size: 10.5px;
@@ -20966,10 +20956,7 @@ p { margin: 0; }
   text-decoration: none;
   border-left: 2px solid transparent;
 }
-.cg-toc-link:hover {
-  background: var(--surface-subtle);
-  color: var(--text);
-}
+.cg-toc-link:hover { background: var(--surface-subtle); color: var(--text); }
 .cg-toc-link.is-active {
   color: var(--text);
   font-weight: 600;
@@ -20980,29 +20967,134 @@ p { margin: 0; }
   font-size: 11px;
   color: var(--text-muted);
 }
-@media (max-width: 900px) {
-  .cg-editorial-shell {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    padding-top: 20px;
+.cg-editorial-doc {
+  padding: 28px 8px 84px 0;
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+.cg-code-pane {
+  position: sticky;
+  top: 50px;
+  height: calc(100vh - 50px);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+.cg-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  flex-shrink: 0;
+}
+.cg-code-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cg-code-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.cg-code-status {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.cg-code-scroll {
+  flex: 1 1 auto;
+  overflow: auto;
+  position: relative;
+}
+.cg-back-btn { display: none; }
+
+/* Code hidden (focused editorial reading) */
+.cg-layout.is-code-hidden {
+  max-width: 1000px;
+  grid-template-columns: 185px minmax(0, 740px);
+  gap: 40px;
+  padding: 0 24px;
+}
+.cg-layout.is-code-hidden .cg-code-pane { display: none; }
+.cg-layout.is-code-hidden .cg-editorial-doc { padding-right: 0; }
+
+/* Medium desktop: keep Guide + Code side by side, flatten TOC strip above Guide */
+@media (max-width: 1279px) and (min-width: 960px) {
+  .cg-layout {
+    grid-template-columns: minmax(420px, 1.05fr) minmax(380px, 1fr);
+    gap: 0 20px;
+    padding-left: 20px;
   }
   .cg-toc-rail {
+    grid-column: 1;
     position: static;
+    max-height: none;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    padding: 16px 0 10px;
     border-bottom: 1px solid var(--border);
-    padding-bottom: 10px;
   }
   .cg-toc-heading { display: none; }
   .cg-toc-link { border-left: none; padding: 3px 8px; }
+  .cg-editorial-doc { grid-column: 1; padding-top: 20px; }
+  .cg-code-pane { grid-column: 2; grid-row: 1 / span 2; }
+  .cg-layout.is-code-hidden {
+    max-width: 780px;
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 0 24px;
+  }
 }
 
-.cg-editorial-doc { display: grid; gap: 0; }
+/* Narrow viewport: tab switch fallback */
+@media (max-width: 959px) {
+  .cg-topbar { flex-wrap: wrap; padding: 10px 16px; }
+  .cg-tab-group { display: inline-flex; }
+  .cg-desktop-only { display: none; }
+  .cg-layout {
+    grid-template-columns: 1fr;
+    padding: 0 16px 64px;
+  }
+  .cg-toc-rail {
+    position: static;
+    max-height: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 14px 0 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .cg-toc-heading { display: none; }
+  .cg-toc-link { border-left: none; padding: 3px 8px; }
+  .cg-editorial-doc { padding: 20px 0 48px; }
+  .cg-code-pane {
+    position: static;
+    height: auto;
+    border-left: none;
+    margin: 0 -16px;
+  }
+  .cg-back-btn { display: inline-flex; }
+  .cg-layout[data-mobile-view="guide"] .cg-code-pane { display: none; }
+  .cg-layout[data-mobile-view="source"] .cg-toc-rail,
+  .cg-layout[data-mobile-view="source"] .cg-editorial-doc { display: none; }
+}
+
+/* Boxless Editorial Typography & Sections */
 .cg-doc-section {
   padding: 32px 0;
   border-top: 1px solid var(--border);
-  scroll-margin-top: 72px;
+  scroll-margin-top: 68px;
 }
 .cg-doc-section:first-child { padding-top: 0; border-top: none; }
 .cg-doc-title {
@@ -21013,11 +21105,7 @@ p { margin: 0; }
   letter-spacing: -0.015em;
   word-break: break-word;
 }
-.cg-doc-lead {
-  font-size: 15.5px;
-  line-height: 1.68;
-  color: var(--text);
-}
+.cg-doc-lead { font-size: 15.5px; line-height: 1.68; color: var(--text); }
 .cg-meta-line {
   display: flex;
   flex-wrap: wrap;
@@ -21028,18 +21116,8 @@ p { margin: 0; }
   color: var(--text-muted);
   font-family: var(--mono);
 }
-.cg-h2 {
-  margin: 0 0 18px;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-.cg-h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.45;
-}
+.cg-h2 { margin: 0 0 18px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.cg-h3 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.45; }
 .cg-subhead {
   font-size: 12.5px;
   font-weight: 700;
@@ -21087,10 +21165,7 @@ p { margin: 0; }
   color: var(--text-muted);
   margin-bottom: 2px;
 }
-.cg-kv-list {
-  margin-top: 20px;
-  border-top: 1px solid var(--border);
-}
+.cg-kv-list { margin-top: 20px; border-top: 1px solid var(--border); }
 .cg-kv-row {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
@@ -21115,10 +21190,7 @@ p { margin: 0; }
   display: grid;
   gap: 16px;
 }
-.cg-flow-step {
-  position: relative;
-  padding-left: 18px;
-}
+.cg-flow-step { position: relative; padding-left: 18px; }
 .cg-flow-dot {
   position: absolute;
   left: -23px;
@@ -21147,12 +21219,7 @@ p { margin: 0; }
 .cg-flow-detail { margin-top: 3px; color: var(--text-muted); font-size: 13.5px; }
 
 /* Algorithm list */
-.cg-algo-list {
-  margin: 0;
-  padding-left: 22px;
-  display: grid;
-  gap: 12px;
-}
+.cg-algo-list { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
 .cg-algo-item {
   display: flex;
   align-items: baseline;
@@ -21168,6 +21235,10 @@ p { margin: 0; }
 .cg-core-entry {
   border-left: 2.5px solid var(--accent);
   padding-left: 16px;
+  transition: background-color 0.15s ease;
+}
+[data-sync-start].is-sync-active {
+  background: linear-gradient(90deg, var(--accent-soft), transparent 72%);
 }
 .cg-row-head {
   display: flex;
@@ -21195,47 +21266,8 @@ p { margin: 0; }
 }
 .cg-trace-label { font-weight: 600; margin-right: 6px; }
 
-/* Inline Collapsible Source Slice */
-.cg-inline-code { margin-top: 12px; }
-.cg-inline-code > summary {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.cg-inline-code > summary:hover { color: var(--text); }
-.cg-snippet-wrap {
-  margin-top: 8px;
-  overflow-x: auto;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-subtle);
-}
-.cg-snippet-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.cg-snippet-num {
-  width: 42px;
-  text-align: right;
-  padding: 1px 10px 1px 6px;
-  color: var(--text-muted);
-  user-select: none;
-  border-right: 1px solid var(--border);
-}
-.cg-snippet-code { white-space: pre-wrap; word-break: break-word; padding: 1px 10px; }
-
 .cg-row-list { border-top: 1px solid var(--border); }
-.cg-row-item {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
+.cg-row-item { padding: 14px 0; border-bottom: 1px solid var(--border); }
 .cg-row-body { margin-top: 6px; }
 
 .cg-boilerplate, .cg-reveal {
@@ -21279,43 +21311,19 @@ p { margin: 0; }
 .cg-thought-q { font-size: 15.5px; font-weight: 600; margin-top: 4px; }
 .cg-reveal-body { margin-top: 12px; display: grid; gap: 4px; }
 
-/* Source Code Tab Panel */
-.cg-source-shell {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 20px 24px 64px;
-}
-.cg-source-toolbar {
-  position: sticky;
-  top: 53px;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 0;
-  margin-bottom: 12px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-}
-.cg-source-toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.cg-code-status { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+/* Code Table */
 .cg-code-table {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.55;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
 }
 .cg-line td { padding: 0 10px 0 0; vertical-align: top; }
 .cg-line-num {
-  width: 52px;
+  width: 48px;
   text-align: right;
-  padding: 0 12px 0 8px !important;
+  padding: 0 10px 0 8px !important;
   color: var(--text-muted);
   user-select: none;
   border-right: 1px solid var(--border);
@@ -21323,31 +21331,37 @@ p { margin: 0; }
 .cg-line.is-core-line .cg-line-num { border-left: 3px solid var(--accent); }
 .cg-line.is-outside-focus { opacity: 0.45; }
 .cg-line.is-highlighted { background: var(--highlight); }
-.cg-line-code { white-space: pre-wrap; word-break: break-word; padding-left: 14px !important; }
+.cg-line-code { white-space: pre-wrap; word-break: break-word; padding-left: 12px !important; }
 `;
 var CODE_GUIDE_SCRIPT = `
 (() => {
-  const guidePanel = document.querySelector('[data-panel="guide"]');
-  const sourcePanel = document.querySelector('[data-panel="source"]');
-  const tabBtns = document.querySelectorAll("[data-tab]");
+  const layout = document.getElementById("cg-layout");
+  const codeScroll = document.getElementById("cg-code-scroll");
   const statusEl = document.getElementById("cg-active-range");
   const clearBtn = document.getElementById("cg-clear-highlight");
+  const syncBtn = document.getElementById("cg-sync-toggle");
+  const toggleCodeBtn = document.getElementById("cg-toggle-code");
   const backBtn = document.getElementById("cg-back-to-guide");
   const themeBtn = document.getElementById("cg-theme-toggle");
+  const tabBtns = document.querySelectorAll("[data-tab]");
+
+  let autoSyncEnabled = true;
   let savedGuideScrollY = 0;
 
-  function switchTab(nextTab) {
-    if (!guidePanel || !sourcePanel) return;
-    const isSource = nextTab === "source";
-    if (isSource && !guidePanel.hasAttribute("hidden")) {
+  function isNarrowViewport() {
+    return window.innerWidth < 960;
+  }
+
+  function switchMobileTab(nextTab) {
+    if (!layout) return;
+    if (nextTab === "source" && layout.getAttribute("data-mobile-view") !== "source") {
       savedGuideScrollY = window.scrollY;
     }
-    guidePanel.toggleAttribute("hidden", isSource);
-    sourcePanel.toggleAttribute("hidden", !isSource);
+    layout.setAttribute("data-mobile-view", nextTab);
     tabBtns.forEach((btn) => {
       btn.setAttribute("aria-selected", btn.getAttribute("data-tab") === nextTab ? "true" : "false");
     });
-    if (!isSource) {
+    if (nextTab === "guide") {
       window.scrollTo({ top: savedGuideScrollY, behavior: "instant" });
     }
   }
@@ -21356,14 +21370,19 @@ var CODE_GUIDE_SCRIPT = `
     document.querySelectorAll(".cg-line.is-highlighted").forEach((row) => {
       row.classList.remove("is-highlighted");
     });
+    document.querySelectorAll("[data-sync-start].is-sync-active").forEach((el) => {
+      el.classList.remove("is-sync-active");
+    });
     if (statusEl) {
       statusEl.textContent = statusEl.getAttribute("data-empty-label") || "";
     }
   }
 
-  function jumpToLines(start, end) {
-    switchTab("source");
+  function highlightAndScrollCode(start, end, smooth, sourceEl) {
     clearHighlights();
+    if (sourceEl) {
+      sourceEl.classList.add("is-sync-active");
+    }
     let firstRow = null;
     for (let line = start; line <= end; line++) {
       const row = document.querySelector('tr.cg-line[data-line="' + line + '"]');
@@ -21376,10 +21395,21 @@ var CODE_GUIDE_SCRIPT = `
       statusEl.textContent = start === end ? "L" + start : "L" + start + "-L" + end;
     }
     if (firstRow) {
-      firstRow.scrollIntoView({ behavior: "smooth", block: "center" });
-    } else {
-      window.scrollTo({ top: 0, behavior: "instant" });
+      if (isNarrowViewport()) {
+        firstRow.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+      } else if (codeScroll) {
+        const targetTop = Math.max(0, firstRow.offsetTop - codeScroll.clientHeight * 0.25);
+        codeScroll.scrollTo({ top: targetTop, behavior: smooth ? "smooth" : "auto" });
+      }
     }
+  }
+
+  function setCodeHidden(hidden) {
+    if (!layout || !toggleCodeBtn) return;
+    layout.classList.toggle("is-code-hidden", hidden);
+    const showLabel = toggleCodeBtn.getAttribute("data-show-label") || "Show Code";
+    const hideLabel = toggleCodeBtn.getAttribute("data-hide-label") || "Hide Code";
+    toggleCodeBtn.textContent = hidden ? showLabel : hideLabel;
   }
 
   document.addEventListener("click", (event) => {
@@ -21388,9 +21418,9 @@ var CODE_GUIDE_SCRIPT = `
 
     const tabBtn = target.closest("[data-tab]");
     if (tabBtn) {
-      const tabName = tabBtn.getAttribute("data-tab");
-      if (tabName === "guide" || tabName === "source") {
-        switchTab(tabName);
+      const next = tabBtn.getAttribute("data-tab");
+      if (next === "guide" || next === "source") {
+        switchMobileTab(next);
       }
       return;
     }
@@ -21402,7 +21432,13 @@ var CODE_GUIDE_SCRIPT = `
       const start = Number.parseInt(jumpBtn.getAttribute("data-jump-start") || "", 10);
       const end = Number.parseInt(jumpBtn.getAttribute("data-jump-end") || "", 10);
       if (Number.isInteger(start) && Number.isInteger(end)) {
-        jumpToLines(start, end);
+        if (isNarrowViewport()) {
+          switchMobileTab("source");
+        } else if (layout && layout.classList.contains("is-code-hidden")) {
+          setCodeHidden(false);
+        }
+        const host = jumpBtn.closest("[data-sync-start]");
+        highlightAndScrollCode(start, end, true, host);
       }
       return;
     }
@@ -21436,7 +21472,21 @@ var CODE_GUIDE_SCRIPT = `
     clearBtn.addEventListener("click", clearHighlights);
   }
   if (backBtn) {
-    backBtn.addEventListener("click", () => switchTab("guide"));
+    backBtn.addEventListener("click", () => switchMobileTab("guide"));
+  }
+  if (toggleCodeBtn && layout) {
+    toggleCodeBtn.addEventListener("click", () => {
+      setCodeHidden(!layout.classList.contains("is-code-hidden"));
+    });
+  }
+  if (syncBtn) {
+    syncBtn.addEventListener("click", () => {
+      autoSyncEnabled = !autoSyncEnabled;
+      syncBtn.classList.toggle("is-on", autoSyncEnabled);
+      const onLabel = syncBtn.getAttribute("data-on-label") || "Auto-sync: ON";
+      const offLabel = syncBtn.getAttribute("data-off-label") || "Auto-sync: OFF";
+      syncBtn.textContent = autoSyncEnabled ? onLabel : offLabel;
+    });
   }
   if (themeBtn) {
     themeBtn.addEventListener("click", () => {
@@ -21463,7 +21513,7 @@ var CODE_GUIDE_SCRIPT = `
     .filter((el) => el !== null);
 
   if ("IntersectionObserver" in window && sections.length > 0) {
-    const observer = new IntersectionObserver(
+    const tocObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
@@ -21476,7 +21526,26 @@ var CODE_GUIDE_SCRIPT = `
       },
       { rootMargin: "-18% 0px -70% 0px", threshold: 0 },
     );
-    sections.forEach((sec) => observer.observe(sec));
+    sections.forEach((sec) => tocObserver.observe(sec));
+  }
+
+  const syncBlocks = Array.from(document.querySelectorAll("[data-sync-start][data-sync-end]"));
+  if ("IntersectionObserver" in window && syncBlocks.length > 0) {
+    const syncObserver = new IntersectionObserver(
+      (entries) => {
+        if (!autoSyncEnabled || isNarrowViewport()) return;
+        if (layout && layout.classList.contains("is-code-hidden")) return;
+        const visible = entries.find((e) => e.isIntersecting);
+        if (!visible) return;
+        const start = Number.parseInt(visible.target.getAttribute("data-sync-start") || "", 10);
+        const end = Number.parseInt(visible.target.getAttribute("data-sync-end") || "", 10);
+        if (Number.isInteger(start) && Number.isInteger(end)) {
+          highlightAndScrollCode(start, end, true, visible.target);
+        }
+      },
+      { rootMargin: "-14% 0px -68% 0px", threshold: 0 },
+    );
+    syncBlocks.forEach((el) => syncObserver.observe(el));
   }
 })();
 `;
@@ -21580,164 +21649,166 @@ function renderCodeGuideHtml(packet, guide) {
       <button type="button" class="cg-tab-btn" role="tab" aria-selected="false" data-tab="source">${escapeHtml(labels.sourceTab)} <span class="cg-tab-count">${packet.totalLines}</span></button>
     </div>
     <div class="cg-topbar-right">
+      <button type="button" id="cg-toggle-code" class="cg-btn cg-btn-subtle cg-desktop-only" data-hide-label="${escapeHtml(labels.hideCode)}" data-show-label="${escapeHtml(labels.showCode)}">${escapeHtml(labels.hideCode)}</button>
       <button type="button" id="cg-theme-toggle" class="cg-btn cg-btn-subtle">${escapeHtml(labels.themeToggle)}</button>
     </div>
   </header>
 
-  <main data-panel="guide">
-    <div class="cg-editorial-shell">
-      <nav class="cg-toc-rail" aria-label="${escapeHtml(labels.tocHeading)}">
-        <div class="cg-toc-heading">${escapeHtml(labels.tocHeading)}</div>
-        ${tocItems.map(
+  <main class="cg-layout" id="cg-layout" data-mobile-view="guide">
+    <nav class="cg-toc-rail" aria-label="${escapeHtml(labels.tocHeading)}">
+      <div class="cg-toc-heading">${escapeHtml(labels.tocHeading)}</div>
+      ${tocItems.map(
     (item, idx) => `<a class="cg-toc-link${idx === 0 ? " is-active" : ""}" href="${item.href}"><span>${escapeHtml(item.label)}</span><span class="cg-toc-count">${escapeHtml(item.count)}</span></a>`
   ).join("")}
-      </nav>
+    </nav>
 
-      <article class="cg-editorial-doc">
-        <section class="cg-doc-section" id="sec-overview">
-          <h1 class="cg-doc-title">${escapeHtml(packet.displayPath)}</h1>
-          <p class="cg-doc-lead">${escapeHtml(guide.overview.oneLineSummary)}</p>
-          <div class="cg-meta-line">${escapeHtml(metaParts.join(" \xB7 "))}</div>
+    <article class="cg-editorial-doc">
+      <section class="cg-doc-section" id="sec-overview">
+        <h1 class="cg-doc-title">${escapeHtml(packet.displayPath)}</h1>
+        <p class="cg-doc-lead">${escapeHtml(guide.overview.oneLineSummary)}</p>
+        <div class="cg-meta-line">${escapeHtml(metaParts.join(" \xB7 "))}</div>
 
-          <blockquote class="cg-context-quote">
-            <div class="cg-context-label">${escapeHtml(labels.businessContext)}</div>
-            <p>${escapeHtml(guide.overview.businessContext)}</p>
-          </blockquote>
+        <blockquote class="cg-context-quote">
+          <div class="cg-context-label">${escapeHtml(labels.businessContext)}</div>
+          <p>${escapeHtml(guide.overview.businessContext)}</p>
+        </blockquote>
 
-          <div class="cg-kv-list">
-            <div class="cg-kv-row">
-              <div class="cg-kv-key">${escapeHtml(labels.inputs)}</div>
-              <div class="cg-kv-val">${inputsHtml}</div>
-            </div>
-            <div class="cg-kv-row">
-              <div class="cg-kv-key">${escapeHtml(labels.outputs)}</div>
-              <div class="cg-kv-val">${outputsHtml}</div>
-            </div>
-            <div class="cg-kv-row">
-              <div class="cg-kv-key">${escapeHtml(labels.sideEffects)}</div>
-              <div class="cg-kv-val">${sideEffectsHtml}</div>
-            </div>
-            <div class="cg-kv-row">
-              <div class="cg-kv-key">${escapeHtml(labels.callers)}</div>
-              <div class="cg-kv-val">${callersHtml}</div>
-            </div>
+        <div class="cg-kv-list">
+          <div class="cg-kv-row">
+            <div class="cg-kv-key">${escapeHtml(labels.inputs)}</div>
+            <div class="cg-kv-val">${inputsHtml}</div>
           </div>
+          <div class="cg-kv-row">
+            <div class="cg-kv-key">${escapeHtml(labels.outputs)}</div>
+            <div class="cg-kv-val">${outputsHtml}</div>
+          </div>
+          <div class="cg-kv-row">
+            <div class="cg-kv-key">${escapeHtml(labels.sideEffects)}</div>
+            <div class="cg-kv-val">${sideEffectsHtml}</div>
+          </div>
+          <div class="cg-kv-row">
+            <div class="cg-kv-key">${escapeHtml(labels.callers)}</div>
+            <div class="cg-kv-val">${callersHtml}</div>
+          </div>
+        </div>
 
-          ${renderFlowTimeline(guide.overview.flowSteps, labels)}
-        </section>
+        ${renderFlowTimeline(guide.overview.flowSteps, labels)}
+      </section>
 
-        <section class="cg-doc-section" id="sec-algorithm">
-          <h2 class="cg-h2">${escapeHtml(section2Title)}</h2>
-          <ol class="cg-algo-list">
-            ${guide.algorithm.map(
-    (a) => `<li class="cg-algo-item">
-              <span>${escapeHtml(a.summary)}</span>
-              ${renderLineLink(a.lineRange)}
-            </li>`
+      <section class="cg-doc-section" id="sec-algorithm">
+        <h2 class="cg-h2">${escapeHtml(section2Title)}</h2>
+        <ol class="cg-algo-list">
+          ${guide.algorithm.map(
+    (a) => `<li class="cg-algo-item"${syncAttrs(a.lineRange)}>
+            <span>${escapeHtml(a.summary)}</span>
+            ${renderLineLink(a.lineRange)}
+          </li>`
   ).join("")}
-          </ol>
-        </section>
+        </ol>
+      </section>
 
-        <section class="cg-doc-section" id="sec-mechanics">
-          <h2 class="cg-h2">${escapeHtml(labels.sec3Title)}</h2>
-          ${coreSections.length > 0 ? `<div class="cg-core-list">
-            ${coreSections.map((s) => renderSectionItem(s, packet, labels, false)).join("")}
-          </div>` : ""}
-          ${supportingSections.length > 0 ? `<h3 class="cg-subhead">${escapeHtml(labels.supportingGroupTitle)}</h3>
+      <section class="cg-doc-section" id="sec-mechanics">
+        <h2 class="cg-h2">${escapeHtml(labels.sec3Title)}</h2>
+        ${coreSections.length > 0 ? `<div class="cg-core-list">
+          ${coreSections.map((s) => renderSectionItem(s, labels, false)).join("")}
+        </div>` : ""}
+        ${supportingSections.length > 0 ? `<h3 class="cg-subhead">${escapeHtml(labels.supportingGroupTitle)}</h3>
+        <div class="cg-row-list">
+          ${supportingSections.map((s) => renderSectionItem(s, labels, true)).join("")}
+        </div>` : ""}
+        ${boilerplateSections.length > 0 ? `<details class="cg-boilerplate">
+          <summary>${escapeHtml(labels.boilerplateSummary(boilerplateSections.length))}</summary>
           <div class="cg-row-list">
-            ${supportingSections.map((s) => renderSectionItem(s, packet, labels, true)).join("")}
-          </div>` : ""}
-          ${boilerplateSections.length > 0 ? `<details class="cg-boilerplate">
-            <summary>${escapeHtml(labels.boilerplateSummary(boilerplateSections.length))}</summary>
-            <div class="cg-row-list">
-              ${boilerplateSections.map((s) => renderSectionItem(s, packet, labels, true)).join("")}
-            </div>
-          </details>` : ""}
-        </section>
+            ${boilerplateSections.map((s) => renderSectionItem(s, labels, true)).join("")}
+          </div>
+        </details>` : ""}
+      </section>
 
-        <section class="cg-doc-section" id="sec-boundaries">
-          <h2 class="cg-h2">${escapeHtml(labels.sec4Title)}</h2>
-          ${renderBoundaries(guide.boundaries, labels)}
-        </section>
+      <section class="cg-doc-section" id="sec-boundaries">
+        <h2 class="cg-h2">${escapeHtml(labels.sec4Title)}</h2>
+        ${renderBoundaries(guide.boundaries, labels)}
+      </section>
 
-        <section class="cg-doc-section" id="sec-idioms">
-          <h2 class="cg-h2">${escapeHtml(labels.sec5Title)}</h2>
-          ${renderIdioms(guide.idioms, labels)}
-        </section>
+      <section class="cg-doc-section" id="sec-idioms">
+        <h2 class="cg-h2">${escapeHtml(labels.sec5Title)}</h2>
+        ${renderIdioms(guide.idioms, labels)}
+      </section>
 
-        <section class="cg-doc-section" id="sec-watchouts">
-          <h2 class="cg-h2">${escapeHtml(labels.sec6Title)}</h2>
-          ${renderWatchouts(guide.watchouts, labels)}
-        </section>
+      <section class="cg-doc-section" id="sec-watchouts">
+        <h2 class="cg-h2">${escapeHtml(labels.sec6Title)}</h2>
+        ${renderWatchouts(guide.watchouts, labels)}
+      </section>
 
-        <section class="cg-doc-section" id="sec-applied">
-          <h2 class="cg-h2">${escapeHtml(labels.sec7Title)}</h2>
-          <h3 class="cg-subhead">${escapeHtml(labels.vocabularyTitle)}</h3>
-          <div class="cg-row-list">
-            ${guide.vocabulary.map(
+      <section class="cg-doc-section" id="sec-applied">
+        <h2 class="cg-h2">${escapeHtml(labels.sec7Title)}</h2>
+        <h3 class="cg-subhead">${escapeHtml(labels.vocabularyTitle)}</h3>
+        <div class="cg-row-list">
+          ${guide.vocabulary.map(
     (v) => `<div class="cg-row-item">
-              <strong>${escapeHtml(v.term)}</strong>
-              <p class="cg-muted">${escapeHtml(v.universalMeaning)}</p>
-              <div class="cg-vocab-phrase">
-                <span><strong>${escapeHtml(labels.aiPromptPhrase)}:</strong> ${escapeHtml(v.aiPromptPhrase)}</span>
-                ${renderCopyButton(v.aiPromptPhrase, labels)}
-              </div>
-            </div>`
+            <strong>${escapeHtml(v.term)}</strong>
+            <p class="cg-muted">${escapeHtml(v.universalMeaning)}</p>
+            <div class="cg-vocab-phrase">
+              <span><strong>${escapeHtml(labels.aiPromptPhrase)}:</strong> ${escapeHtml(v.aiPromptPhrase)}</span>
+              ${renderCopyButton(v.aiPromptPhrase, labels)}
+            </div>
+          </div>`
   ).join("")}
-          </div>
+        </div>
 
-          <div class="cg-thought-block">
-            <div class="cg-prose-label">${escapeHtml(labels.thoughtTitle)}</div>
-            <p class="cg-thought-q">${escapeHtml(guide.thoughtExperiment.question)}</p>
-            <details class="cg-reveal">
-              <summary>${escapeHtml(labels.revealSummary)}</summary>
-              <div class="cg-reveal-body">
-                <div class="cg-prose-block">
-                  <div class="cg-prose-label">${escapeHtml(labels.targetLinesLabel)}</div>
-                  <div class="cg-symbol-row">
-                    ${guide.thoughtExperiment.answer.targetLines.map(renderLineLink).join(" ")}
-                  </div>
-                </div>
-                <div class="cg-prose-block">
-                  <div class="cg-prose-label">${escapeHtml(labels.approachLabel)}</div>
-                  <p>${escapeHtml(guide.thoughtExperiment.answer.approach)}</p>
-                </div>
-                <div class="cg-prose-block">
-                  <div class="cg-prose-label">${escapeHtml(labels.aiPromptExampleLabel)}</div>
-                  <div class="cg-vocab-phrase">
-                    <span>${escapeHtml(guide.thoughtExperiment.answer.aiPromptExample)}</span>
-                    ${renderCopyButton(guide.thoughtExperiment.answer.aiPromptExample, labels)}
-                  </div>
-                </div>
-                <div class="cg-prose-block">
-                  <div class="cg-prose-label">${escapeHtml(labels.pitfallLabel)}</div>
-                  <p class="cg-impact">${escapeHtml(guide.thoughtExperiment.answer.pitfall)}</p>
+        <div class="cg-thought-block">
+          <div class="cg-prose-label">${escapeHtml(labels.thoughtTitle)}</div>
+          <p class="cg-thought-q">${escapeHtml(guide.thoughtExperiment.question)}</p>
+          <details class="cg-reveal">
+            <summary>${escapeHtml(labels.revealSummary)}</summary>
+            <div class="cg-reveal-body">
+              <div class="cg-prose-block">
+                <div class="cg-prose-label">${escapeHtml(labels.targetLinesLabel)}</div>
+                <div class="cg-symbol-row">
+                  ${guide.thoughtExperiment.answer.targetLines.map(renderLineLink).join(" ")}
                 </div>
               </div>
-            </details>
-          </div>
-        </section>
-      </article>
-    </div>
-  </main>
+              <div class="cg-prose-block">
+                <div class="cg-prose-label">${escapeHtml(labels.approachLabel)}</div>
+                <p>${escapeHtml(guide.thoughtExperiment.answer.approach)}</p>
+              </div>
+              <div class="cg-prose-block">
+                <div class="cg-prose-label">${escapeHtml(labels.aiPromptExampleLabel)}</div>
+                <div class="cg-vocab-phrase">
+                  <span>${escapeHtml(guide.thoughtExperiment.answer.aiPromptExample)}</span>
+                  ${renderCopyButton(guide.thoughtExperiment.answer.aiPromptExample, labels)}
+                </div>
+              </div>
+              <div class="cg-prose-block">
+                <div class="cg-prose-label">${escapeHtml(labels.pitfallLabel)}</div>
+                <p class="cg-impact">${escapeHtml(guide.thoughtExperiment.answer.pitfall)}</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </article>
 
-  <section data-panel="source" hidden>
-    <div class="cg-source-shell">
-      <div class="cg-source-toolbar">
-        <div class="cg-source-toolbar-left">
-          <button type="button" id="cg-back-to-guide" class="cg-btn cg-btn-sm">${escapeHtml(labels.backToGuide)}</button>
+    <aside class="cg-code-pane" id="cg-code-pane">
+      <div class="cg-code-header">
+        <div class="cg-code-header-left">
+          <button type="button" id="cg-back-to-guide" class="cg-btn cg-btn-sm cg-back-btn">${escapeHtml(labels.backToGuide)}</button>
           <span class="cg-filepath">${escapeHtml(packet.displayPath)}</span>
           <span id="cg-active-range" class="cg-code-status" data-empty-label="${escapeHtml(labels.activeRangeNone)}">${escapeHtml(labels.activeRangeNone)}</span>
         </div>
-        <button type="button" id="cg-clear-highlight" class="cg-btn cg-btn-sm">${escapeHtml(labels.clearHighlight)}</button>
+        <div class="cg-code-header-right">
+          <button type="button" id="cg-sync-toggle" class="cg-btn cg-btn-sm is-on cg-desktop-only" data-on-label="${escapeHtml(labels.autoSyncOn)}" data-off-label="${escapeHtml(labels.autoSyncOff)}">${escapeHtml(labels.autoSyncOn)}</button>
+          <button type="button" id="cg-clear-highlight" class="cg-btn cg-btn-sm">${escapeHtml(labels.clearHighlight)}</button>
+        </div>
       </div>
-      <table class="cg-code-table">
-        <tbody>
-          ${codeRows}
-        </tbody>
-      </table>
-    </div>
-  </section>
+      <div class="cg-code-scroll" id="cg-code-scroll">
+        <table class="cg-code-table">
+          <tbody>
+            ${codeRows}
+          </tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
 
   <script>${CODE_GUIDE_SCRIPT}</script>
 </body>

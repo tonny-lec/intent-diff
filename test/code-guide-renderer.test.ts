@@ -177,11 +177,14 @@ describe("code-guide html-renderer", () => {
     assert.ok(jaHtml.includes("I/O・制御フロー"));
     assert.ok(jaHtml.includes("git:abcdef123456"));
     assert.ok(jaHtml.includes(`sha:${"a".repeat(12)}`));
-    assert.ok(jaHtml.includes('class="cg-editorial-shell"'));
+    assert.ok(jaHtml.includes('class="cg-layout"'));
     assert.ok(jaHtml.includes('class="cg-toc-rail"'));
-    assert.ok(jaHtml.includes('data-tab="guide"'));
-    assert.ok(jaHtml.includes('data-tab="source"'));
-    assert.ok(jaHtml.includes('class="cg-inline-code"'));
+    assert.ok(jaHtml.includes('class="cg-editorial-doc"'));
+    assert.ok(jaHtml.includes('class="cg-code-pane"'));
+    assert.ok(jaHtml.includes('class="cg-code-scroll"'));
+    assert.ok(jaHtml.includes("data-sync-start="));
+    assert.ok(jaHtml.includes('id="cg-sync-toggle"'));
+    assert.ok(jaHtml.includes('id="cg-toggle-code"'));
     assert.ok(jaHtml.includes('id="cg-back-to-guide"'));
     assert.ok(jaHtml.includes('class="cg-boilerplate"'));
     assert.ok(jaHtml.includes('class="cg-reveal"'));

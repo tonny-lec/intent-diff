@@ -1,8 +1,8 @@
 ---
 name: code-guide
 description: >-
-  Generate an Editorial single-column HTML comprehension guide (with TOC rail
-  and synchronized Source Code tab) for a single source file to reduce Comprehension, Cognitive, and Intent Debt. Explains plain-language
+  Generate an Editorial single-column HTML comprehension guide paired with a
+  scroll-synchronized Source Code column for a single source file to reduce Comprehension, Cognitive, and Intent Debt. Explains plain-language
   algorithm, core mechanics with sample traces and alternatives, external
   boundaries, universal concepts vs language idioms, failure modes/AI watchouts,
   prompting vocabulary, and a collapsible thought experiment—backed by line
@@ -11,7 +11,7 @@ description: >-
 
 # Single-File Code Comprehension Guide (`code-guide`)
 
-Produce a verified, offline Editorial HTML guide (`<slug>-guide.html`, with a left TOC rail and synchronized Source Code tab) from a deterministic `CodeGuidePacket` and `Worksheet`. Keep the subject strictly scoped to the **single target file**, never invent unverified design intent, and never copy full source code or raw HTML/Mermaid into JSON fields.
+Produce a verified, offline Editorial HTML guide (`<slug>-guide.html`, pairing a boxless vertical guide and TOC rail with a scroll-synchronized Source Code column) from a deterministic `CodeGuidePacket` and `Worksheet`. Keep the subject strictly scoped to the **single target file**, never invent unverified design intent, and never copy full source code or raw HTML/Mermaid into JSON fields.
 
 ## Step 0: Preflight & Bundled CLI Resolution
 
