@@ -19726,6 +19726,117 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/domain/brief-schema.ts
+import { createHash } from "node:crypto";
+
+// src/domain/anchor-schema.ts
+var NonEmptyString = external_exports.string().min(1).refine((s) => s.trim().length > 0, {
+  message: "Must not be blank"
+});
+var EvidenceAnchorSchema = external_exports.object({
+  path: NonEmptyString,
+  side: external_exports.enum(["new", "old"]).optional(),
+  line: external_exports.number().int().positive().optional()
+}).refine((a) => a.line === void 0 === (a.side === void 0), {
+  message: "side and line must be provided together"
+});
+var RiskSeveritySchema = external_exports.enum(["high", "medium", "low"]);
+
+// src/domain/brief-schema.ts
+var AnnotationKindSchema = external_exports.enum([
+  "why",
+  "walkthrough",
+  "tradeoff",
+  "assumption"
+]);
+var BriefIntentSchema = external_exports.object({
+  id: NonEmptyString,
+  statement: NonEmptyString,
+  authorSummary: NonEmptyString,
+  evidence: external_exports.array(EvidenceAnchorSchema)
+});
+var BriefGroupFileRefSchema = external_exports.object({
+  path: NonEmptyString,
+  hunkIds: external_exports.array(NonEmptyString).min(1).optional(),
+  note: external_exports.string().optional()
+});
+var BriefGroupSchema = external_exports.object({
+  id: NonEmptyString,
+  order: external_exports.number().int().positive(),
+  title: NonEmptyString,
+  summary: NonEmptyString,
+  files: external_exports.array(BriefGroupFileRefSchema).min(1)
+});
+var GroupRelationSchema = external_exports.object({
+  from: NonEmptyString,
+  to: NonEmptyString,
+  label: external_exports.string().min(1).max(48)
+});
+var DesignDecisionSchema = external_exports.object({
+  id: NonEmptyString,
+  title: NonEmptyString,
+  choice: NonEmptyString,
+  reason: NonEmptyString,
+  alternatives: NonEmptyString,
+  evidence: external_exports.array(EvidenceAnchorSchema)
+});
+var VerificationFactsSchema = external_exports.object({
+  verified: external_exports.array(NonEmptyString),
+  unverified: external_exports.array(NonEmptyString)
+}).refine((v) => v.verified.length + v.unverified.length >= 1, {
+  message: "At least one verified or unverified item is required"
+});
+var AuthorAnnotationSchema = external_exports.object({
+  id: NonEmptyString,
+  path: NonEmptyString,
+  side: external_exports.enum(["new", "old"]),
+  line: external_exports.number().int().positive(),
+  endLine: external_exports.number().int().positive().optional(),
+  kind: AnnotationKindSchema,
+  body: NonEmptyString
+}).refine((c) => c.endLine === void 0 || c.endLine >= c.line, {
+  message: "endLine must be greater than or equal to line",
+  path: ["endLine"]
+});
+var AuthorBriefSchema = external_exports.object({
+  schemaVersion: external_exports.literal("2.0"),
+  packetHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  summary: external_exports.object({
+    headline: NonEmptyString,
+    overview: NonEmptyString
+  }),
+  intents: external_exports.array(BriefIntentSchema).min(1),
+  groups: external_exports.array(BriefGroupSchema),
+  relations: external_exports.array(GroupRelationSchema),
+  decisions: external_exports.array(DesignDecisionSchema),
+  noDecisionsReason: NonEmptyString.optional(),
+  verification: VerificationFactsSchema,
+  annotations: external_exports.array(AuthorAnnotationSchema)
+});
+function getBriefJsonSchema() {
+  return external_exports.toJSONSchema(AuthorBriefSchema);
+}
+function canonicalizeValue(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeValue);
+  }
+  if (value !== null && typeof value === "object") {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      const entry = value[key];
+      if (entry !== void 0) {
+        sorted[key] = canonicalizeValue(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+function computeBriefHash(brief) {
+  const canonical = JSON.stringify(canonicalizeValue(brief));
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
 // src/domain/packet-schema.ts
 var DiffLineSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({
@@ -19795,34 +19906,45 @@ function parseDiffPacket(input2) {
 }
 
 // src/domain/review-schema.ts
-var NonEmptyString = external_exports.string().min(1);
-var EvidenceAnchorSchema = external_exports.object({
-  path: NonEmptyString,
-  side: external_exports.enum(["new", "old"]).optional(),
-  line: external_exports.number().int().positive().optional()
-}).refine((a) => a.line === void 0 === (a.side === void 0), {
-  message: "side and line must be provided together"
-});
+var RUBRIC_ASPECTS = [
+  "intent-alignment",
+  "correctness-edge-cases",
+  "blast-radius-compatibility",
+  "security-reliability",
+  "author-claim-consistency",
+  "verification-adequacy"
+];
+var RubricAspectSchema = external_exports.enum(RUBRIC_ASPECTS);
+var RubricStatusSchema = external_exports.enum(["pass", "concern", "n/a"]);
 var IntentStatusSchema = external_exports.enum([
   "aligned",
   "partial",
   "drift",
   "unverified"
 ]);
-var RiskSeveritySchema = external_exports.enum(["high", "medium", "low"]);
 var VerdictSchema = external_exports.enum(["ready", "needs-attention", "block"]);
-var CommentKindSchema = external_exports.enum([
-  "intent-check",
+var ReviewCommentKindSchema = external_exports.enum([
+  "contradiction",
   "risk",
+  "drift",
   "question",
   "note"
 ]);
-var IntentItemSchema = external_exports.object({
-  id: NonEmptyString,
-  statement: NonEmptyString,
+var IntentJudgmentSchema = external_exports.object({
+  intentId: NonEmptyString,
   status: IntentStatusSchema,
   rationale: NonEmptyString,
   evidence: external_exports.array(EvidenceAnchorSchema)
+});
+var RubricEntrySchema = external_exports.object({
+  aspect: RubricAspectSchema,
+  status: RubricStatusSchema,
+  rationale: NonEmptyString,
+  linkedFindingIds: external_exports.array(NonEmptyString).optional()
+});
+var GroupRiskSchema = external_exports.object({
+  groupId: NonEmptyString,
+  risk: RiskSeveritySchema
 });
 var RiskItemSchema = external_exports.object({
   id: NonEmptyString,
@@ -19831,50 +19953,97 @@ var RiskItemSchema = external_exports.object({
   detail: NonEmptyString,
   evidence: external_exports.array(EvidenceAnchorSchema)
 });
-var GroupFileRefSchema = external_exports.object({
-  path: NonEmptyString,
-  hunkIds: external_exports.array(NonEmptyString).min(1).optional(),
-  note: external_exports.string().optional()
-});
-var TopicGroupSchema = external_exports.object({
-  id: NonEmptyString,
-  order: external_exports.number().int().positive(),
-  title: NonEmptyString,
-  summary: NonEmptyString,
-  risk: RiskSeveritySchema,
-  files: external_exports.array(GroupFileRefSchema).min(1)
-});
-var LineCommentSchema = external_exports.object({
+var ReviewCommentSchema = external_exports.object({
   id: NonEmptyString,
   path: NonEmptyString,
   side: external_exports.enum(["new", "old"]),
   line: external_exports.number().int().positive(),
   endLine: external_exports.number().int().positive().optional(),
-  kind: CommentKindSchema,
+  kind: ReviewCommentKindSchema,
   body: NonEmptyString
 }).refine((c) => c.endLine === void 0 || c.endLine >= c.line, {
   message: "endLine must be greater than or equal to line",
   path: ["endLine"]
 });
 var ReviewSchema = external_exports.object({
-  schemaVersion: external_exports.literal("1.0"),
+  schemaVersion: external_exports.literal("2.0"),
   packetHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
-  summary: external_exports.object({
-    headline: NonEmptyString,
-    overview: NonEmptyString,
-    verdict: VerdictSchema
-  }),
-  intents: external_exports.array(IntentItemSchema).min(1),
+  briefHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  verdict: VerdictSchema,
+  overview: NonEmptyString,
+  intentJudgments: external_exports.array(IntentJudgmentSchema).min(1),
+  rubric: external_exports.array(RubricEntrySchema).min(1),
+  groupRisks: external_exports.array(GroupRiskSchema),
   risks: external_exports.array(RiskItemSchema),
-  groups: external_exports.array(TopicGroupSchema),
-  comments: external_exports.array(LineCommentSchema)
+  comments: external_exports.array(ReviewCommentSchema)
 });
 function getReviewJsonSchema() {
   return external_exports.toJSONSchema(ReviewSchema);
 }
 
-// src/domain/validator.ts
-function indexFile(file2) {
+// src/domain/bundle-schema.ts
+var HtmlBundleSchema = external_exports.object({
+  schemaVersion: external_exports.literal("2.0"),
+  packet: DiffPacketSchema,
+  brief: AuthorBriefSchema,
+  briefHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  review: ReviewSchema.optional()
+});
+var BundleExtractionError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BundleExtractionError";
+  }
+};
+var BUNDLE_SCRIPT_REGEX = /<script\b[^>]*\bid=["']intent-diff-bundle["'][^>]*>([\s\S]*?)<\/script>/i;
+function extractBundleFromHtml(html) {
+  const match = BUNDLE_SCRIPT_REGEX.exec(html);
+  const rawJson = match?.[1];
+  if (rawJson === void 0) {
+    throw new BundleExtractionError(
+      'HTML does not contain an embedded <script id="intent-diff-bundle"> payload.'
+    );
+  }
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(rawJson);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new BundleExtractionError(
+      `Invalid JSON inside intent-diff-bundle script tag: ${detail}`
+    );
+  }
+  const parsed = HtmlBundleSchema.safeParse(parsedJson);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const loc = first && first.path.length > 0 ? first.path.join(".") : "$";
+    throw new BundleExtractionError(
+      `Invalid v2 bundle schema at ${loc}: ${first?.message ?? "unknown error"}`
+    );
+  }
+  const bundle = parsed.data;
+  const actualBriefHash = computeBriefHash(bundle.brief);
+  if (actualBriefHash !== bundle.briefHash) {
+    throw new BundleExtractionError(
+      `Embedded briefHash mismatch: expected "${actualBriefHash}", found "${bundle.briefHash}".`
+    );
+  }
+  if (bundle.brief.packetHash !== bundle.packet.packetHash) {
+    throw new BundleExtractionError(
+      `Embedded brief packetHash "${bundle.brief.packetHash}" does not match packet "${bundle.packet.packetHash}".`
+    );
+  }
+  return bundle;
+}
+
+// src/domain/file-helpers.ts
+function isNonMechanicalFile(file2) {
+  return file2.category !== "mechanical" && !file2.isBinary;
+}
+function requiresFileExplanation(file2) {
+  return file2.category === "code" && !file2.contentOmitted && file2.hunks.length > 0;
+}
+function collectFileIndex(file2) {
   const hunkIds = /* @__PURE__ */ new Set();
   const oldLines = /* @__PURE__ */ new Set();
   const newLines = /* @__PURE__ */ new Set();
@@ -19889,8 +20058,18 @@ function indexFile(file2) {
       }
     }
   }
-  return { file: file2, hunkIds, oldLines, newLines };
+  return { hunkIds, oldLines, newLines };
 }
+
+// src/domain/worksheet.ts
+var RUBRIC_FOCUS = {
+  "intent-alignment": "Do the code changes actually satisfy every stated user intent without gaps or drift?",
+  "correctness-edge-cases": "Are boundary conditions, null/NaN/empty inputs, error paths, and state transitions handled accurately?",
+  "blast-radius-compatibility": "Could changes break callers, public contracts, schemas, or downstream modules outside the modified lines?",
+  "security-reliability": "Are trust boundaries validated, secrets/PII protected, and timeouts/retries/idempotency safe?",
+  "author-claim-consistency": "Do the author's inline annotations, design decisions, and summaries match what the diff actually executes?",
+  "verification-adequacy": "Do the executed tests/checks cover the risky branches, or are critical scenarios left unverified?"
+};
 function formatLineRanges(lines) {
   if (lines.size === 0) {
     return "none";
@@ -19917,6 +20096,162 @@ function formatLineRanges(lines) {
   }
   ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
   return ranges.join(", ");
+}
+function generateBriefWorksheet(packet) {
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
+  const omittedMechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f)).map((f) => f.path);
+  const files = nonMechanicalFiles.map((file2) => {
+    const { oldLines, newLines } = collectFileIndex(file2);
+    return {
+      path: file2.path,
+      status: file2.status,
+      category: file2.category,
+      additions: file2.additions,
+      deletions: file2.deletions,
+      hunkIds: file2.hunks.map((h) => h.hunkId),
+      validOldLines: formatLineRanges(oldLines),
+      validNewLines: formatLineRanges(newLines),
+      requiresExplanation: requiresFileExplanation(file2)
+    };
+  });
+  const skeletonGroups = nonMechanicalFiles.length > 0 ? [
+    {
+      id: "G1",
+      order: 1,
+      title: "<Group title in reading order>",
+      summary: "<Why the reviewer should read these files together>",
+      files: nonMechanicalFiles.map((f) => ({
+        path: f.path,
+        ...requiresFileExplanation(f) ? {
+          note: "<Optional file-level context or add inline annotation>"
+        } : {}
+      }))
+    }
+  ] : [];
+  return {
+    schemaVersion: "2.0",
+    packetHash: packet.packetHash,
+    checklist: [
+      "Do NOT include self-judgments (no verdict, no alignment status, no self-review risks).",
+      "Assign every non-mechanical file (including 0-hunk mode/empty changes) to a topic group numbered 1..N.",
+      "Provide at least 1 inline annotation (or group file note) for every code file with hunks (requiresExplanation: true).",
+      "Record concrete design decisions (choice, reason, alternatives), or explain why none were needed in noDecisionsReason (>= 10 chars).",
+      "Separate actually executed checks in verification.verified from unverified assumptions/gaps in verification.unverified.",
+      "Use exact line numbers from validOldLines / validNewLines when anchoring annotations or evidence."
+    ],
+    files,
+    omittedMechanicalFiles,
+    skeleton: {
+      schemaVersion: "2.0",
+      packetHash: packet.packetHash,
+      summary: {
+        headline: "<Short summary of what changed>",
+        overview: "<1-3 sentences explaining the change and review focus>"
+      },
+      intents: [
+        {
+          id: "I1",
+          statement: "<User's stated requirement or commit-derived goal>",
+          authorSummary: "<How this implementation addresses I1>",
+          evidence: []
+        }
+      ],
+      groups: skeletonGroups,
+      relations: [],
+      decisions: [],
+      noDecisionsReason: "<Explain why no architectural decisions were needed, or remove this field if decisions is non-empty>",
+      verification: {
+        verified: [],
+        unverified: [
+          "<State what was not executed or relies on runtime assumptions>"
+        ]
+      },
+      annotations: []
+    }
+  };
+}
+function generateReviewWorksheet(packet, brief, briefHash) {
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
+  const fileLineRanges = nonMechanicalFiles.map((file2) => {
+    const { oldLines, newLines } = collectFileIndex(file2);
+    return {
+      path: file2.path,
+      hunkIds: file2.hunks.map((h) => h.hunkId),
+      validOldLines: formatLineRanges(oldLines),
+      validNewLines: formatLineRanges(newLines)
+    };
+  });
+  const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
+  return {
+    schemaVersion: "2.0",
+    packetHash: packet.packetHash,
+    briefHash,
+    checklist: [
+      "Evaluate all 6 fixed rubric aspects independently against the actual diff (and read-only nearby files if repo is present).",
+      "Cross-check every author annotation, decision, and verification claim against the actual code (author-claim-consistency).",
+      "Judge every stated intent in intentJudgments (aligned | partial | drift | unverified) and assign risk severity to every group in groupRisks.",
+      "Every rubric entry with status 'concern' MUST set linkedFindingIds pointing to concrete risk/comment IDs, with at least one line-anchored finding.",
+      "Copy validOldLines / validNewLines integers verbatim for all risk evidence and inline review comments."
+    ],
+    intentsToJudge: brief.intents.map((i) => ({
+      intentId: i.id,
+      statement: i.statement,
+      authorSummary: i.authorSummary
+    })),
+    groupsToRate: sortedGroups.map((g) => ({
+      groupId: g.id,
+      order: g.order,
+      title: g.title,
+      files: g.files.map((f) => f.path)
+    })),
+    authorClaimsToCrossCheck: {
+      decisions: brief.decisions,
+      annotations: brief.annotations,
+      verification: brief.verification
+    },
+    rubricPrompt: RUBRIC_ASPECTS.map((aspect) => ({
+      aspect,
+      focus: RUBRIC_FOCUS[aspect]
+    })),
+    fileLineRanges,
+    skeleton: {
+      schemaVersion: "2.0",
+      packetHash: packet.packetHash,
+      briefHash,
+      verdict: "ready",
+      overview: "<1-3 sentences summarizing independent review findings>",
+      intentJudgments: brief.intents.map((i) => ({
+        intentId: i.id,
+        status: "aligned",
+        rationale: "<Independent verification rationale for this intent>",
+        evidence: []
+      })),
+      rubric: RUBRIC_ASPECTS.map((aspect) => ({
+        aspect,
+        status: "pass",
+        rationale: `<Concrete evidence for ${aspect}>`
+      })),
+      groupRisks: sortedGroups.map((g) => ({
+        groupId: g.id,
+        risk: "low"
+      })),
+      risks: [],
+      comments: []
+    }
+  };
+}
+
+// src/domain/validator.ts
+function indexFile(file2) {
+  const { hunkIds, oldLines, newLines } = collectFileIndex(file2);
+  return { file: file2, hunkIds, oldLines, newLines };
+}
+function buildFileMap(packet) {
+  const fileMap = /* @__PURE__ */ new Map();
+  for (const file2 of packet.files) {
+    fileMap.set(file2.path, indexFile(file2));
+  }
+  return fileMap;
 }
 function getLineSet(indexed, side) {
   return side === "old" ? indexed.oldLines : indexed.newLines;
@@ -19969,8 +20304,70 @@ function validateEvidenceAnchor(anchor2, jsonPath, fileMap, issues) {
     }
   }
 }
-function validateReview(packet, rawReview) {
-  const parsed = ReviewSchema.safeParse(rawReview);
+function validateEvidenceList(items, collectionName, fileMap, issues) {
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) {
+      continue;
+    }
+    for (let j = 0; j < item.evidence.length; j += 1) {
+      const anchor2 = item.evidence[j];
+      if (anchor2 !== void 0) {
+        validateEvidenceAnchor(
+          anchor2,
+          `${collectionName}[${i}].evidence[${j}]`,
+          fileMap,
+          issues
+        );
+      }
+    }
+  }
+}
+function validateLineAnchoredItems(items, collectionName, fileMap, issues) {
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = items[i];
+    if (entry === void 0) {
+      continue;
+    }
+    const indexed = fileMap.get(entry.path);
+    if (indexed === void 0) {
+      issues.push({
+        code: "UNKNOWN_FILE",
+        path: `${collectionName}[${i}].path`,
+        message: `Entry "${entry.id}" references unknown file "${entry.path}".`
+      });
+      continue;
+    }
+    if (indexed.file.contentOmitted) {
+      issues.push({
+        code: "OMITTED_FILE_COMMENT",
+        path: `${collectionName}[${i}]`,
+        message: `Entry "${entry.id}" targets omitted file "${entry.path}" (${indexed.file.categoryReason}).`
+      });
+      continue;
+    }
+    const validLines = getLineSet(indexed, entry.side);
+    const rangeHint = `Valid ${entry.side} lines: ${formatLineRanges(validLines)}`;
+    if (!validLines.has(entry.line)) {
+      issues.push({
+        code: "INVALID_LINE_ANCHOR",
+        path: `${collectionName}[${i}].line`,
+        message: `Entry "${entry.id}" targets ${entry.side}:${entry.line}, which is not in "${entry.path}" diff hunks.`,
+        hint: rangeHint
+      });
+    }
+    if (entry.endLine !== void 0 && !validLines.has(entry.endLine)) {
+      issues.push({
+        code: "INVALID_LINE_ANCHOR",
+        path: `${collectionName}[${i}].endLine`,
+        message: `Entry "${entry.id}" endLine ${entry.side}:${entry.endLine} is not in "${entry.path}" diff hunks.`,
+        hint: rangeHint
+      });
+    }
+  }
+}
+function validateAuthorBrief(packet, rawBrief) {
+  const parsed = AuthorBriefSchema.safeParse(rawBrief);
   if (!parsed.success) {
     const issues2 = parsed.error.issues.map((issue2) => ({
       code: "SCHEMA_ERROR",
@@ -19979,26 +20376,28 @@ function validateReview(packet, rawReview) {
     }));
     return { ok: false, issues: issues2 };
   }
-  const review = parsed.data;
+  const brief = parsed.data;
   const issues = [];
-  if (review.packetHash !== packet.packetHash) {
+  if (brief.packetHash !== packet.packetHash) {
     issues.push({
       code: "PACKET_HASH_MISMATCH",
       path: "packetHash",
-      message: `Review packetHash "${review.packetHash}" does not match packet "${packet.packetHash}".`,
+      message: `Brief packetHash "${brief.packetHash}" does not match packet "${packet.packetHash}".`,
       hint: `Expected packetHash: ${packet.packetHash}`
     });
   }
-  checkUniqueIds(review.intents, "intents", issues);
-  checkUniqueIds(review.risks, "risks", issues);
-  checkUniqueIds(review.groups, "groups", issues);
-  checkUniqueIds(review.comments, "comments", issues);
+  checkUniqueIds(brief.intents, "intents", issues);
+  checkUniqueIds(brief.groups, "groups", issues);
+  checkUniqueIds(brief.decisions, "decisions", issues);
+  checkUniqueIds(brief.annotations, "annotations", issues);
+  const groupIds = /* @__PURE__ */ new Set();
   const seenOrders = /* @__PURE__ */ new Set();
-  for (let i = 0; i < review.groups.length; i += 1) {
-    const group = review.groups[i];
+  for (let i = 0; i < brief.groups.length; i += 1) {
+    const group = brief.groups[i];
     if (group === void 0) {
       continue;
     }
+    groupIds.add(group.id);
     if (seenOrders.has(group.order)) {
       issues.push({
         code: "DUPLICATE_GROUP_ORDER",
@@ -20009,48 +20408,42 @@ function validateReview(packet, rawReview) {
       seenOrders.add(group.order);
     }
   }
-  const fileMap = /* @__PURE__ */ new Map();
-  for (const file2 of packet.files) {
-    fileMap.set(file2.path, indexFile(file2));
-  }
-  for (let i = 0; i < review.intents.length; i += 1) {
-    const intent = review.intents[i];
-    if (intent === void 0) {
+  for (let i = 0; i < brief.relations.length; i += 1) {
+    const rel = brief.relations[i];
+    if (rel === void 0) {
       continue;
     }
-    for (let j = 0; j < intent.evidence.length; j += 1) {
-      const anchor2 = intent.evidence[j];
-      if (anchor2 !== void 0) {
-        validateEvidenceAnchor(
-          anchor2,
-          `intents[${i}].evidence[${j}]`,
-          fileMap,
-          issues
-        );
-      }
+    if (!groupIds.has(rel.from)) {
+      issues.push({
+        code: "UNKNOWN_GROUP_ID",
+        path: `relations[${i}].from`,
+        message: `Relation source "${rel.from}" does not match any group id.`
+      });
+    }
+    if (!groupIds.has(rel.to)) {
+      issues.push({
+        code: "UNKNOWN_GROUP_ID",
+        path: `relations[${i}].to`,
+        message: `Relation target "${rel.to}" does not match any group id.`
+      });
+    }
+    if (rel.from === rel.to) {
+      issues.push({
+        code: "SELF_RELATION",
+        path: `relations[${i}]`,
+        message: `Relation "${rel.from}" -> "${rel.to}" cannot target the same group.`
+      });
     }
   }
-  for (let i = 0; i < review.risks.length; i += 1) {
-    const risk = review.risks[i];
-    if (risk === void 0) {
-      continue;
-    }
-    for (let j = 0; j < risk.evidence.length; j += 1) {
-      const anchor2 = risk.evidence[j];
-      if (anchor2 !== void 0) {
-        validateEvidenceAnchor(
-          anchor2,
-          `risks[${i}].evidence[${j}]`,
-          fileMap,
-          issues
-        );
-      }
-    }
-  }
+  const fileMap = buildFileMap(packet);
+  validateEvidenceList(brief.intents, "intents", fileMap, issues);
+  validateEvidenceList(brief.decisions, "decisions", fileMap, issues);
+  validateLineAnchoredItems(brief.annotations, "annotations", fileMap, issues);
   const coveredAllHunks = /* @__PURE__ */ new Set();
   const coveredHunkIdsByFile = /* @__PURE__ */ new Map();
-  for (let i = 0; i < review.groups.length; i += 1) {
-    const group = review.groups[i];
+  const filesWithGroupNote = /* @__PURE__ */ new Set();
+  for (let i = 0; i < brief.groups.length; i += 1) {
+    const group = brief.groups[i];
     if (group === void 0) {
       continue;
     }
@@ -20067,6 +20460,9 @@ function validateReview(packet, rawReview) {
           message: `Group "${group.id}" references unknown file "${ref.path}".`
         });
         continue;
+      }
+      if (ref.note !== void 0 && ref.note.trim().length > 0) {
+        filesWithGroupNote.add(ref.path);
       }
       if (ref.hunkIds === void 0) {
         coveredAllHunks.add(ref.path);
@@ -20095,50 +20491,18 @@ function validateReview(packet, rawReview) {
       }
     }
   }
-  for (let i = 0; i < review.comments.length; i += 1) {
-    const comment = review.comments[i];
-    if (comment === void 0) {
-      continue;
-    }
-    const indexed = fileMap.get(comment.path);
-    if (indexed === void 0) {
-      issues.push({
-        code: "UNKNOWN_FILE",
-        path: `comments[${i}].path`,
-        message: `Comment "${comment.id}" references unknown file "${comment.path}".`
-      });
-      continue;
-    }
-    if (indexed.file.contentOmitted) {
-      issues.push({
-        code: "OMITTED_FILE_COMMENT",
-        path: `comments[${i}]`,
-        message: `Comment "${comment.id}" targets omitted file "${comment.path}" (${indexed.file.categoryReason}).`
-      });
-      continue;
-    }
-    const validLines = getLineSet(indexed, comment.side);
-    const rangeHint = `Valid ${comment.side} lines: ${formatLineRanges(validLines)}`;
-    if (!validLines.has(comment.line)) {
-      issues.push({
-        code: "INVALID_LINE_ANCHOR",
-        path: `comments[${i}].line`,
-        message: `Comment "${comment.id}" targets ${comment.side}:${comment.line}, which is not in "${comment.path}" diff hunks.`,
-        hint: rangeHint
-      });
-    }
-    if (comment.endLine !== void 0 && !validLines.has(comment.endLine)) {
-      issues.push({
-        code: "INVALID_LINE_ANCHOR",
-        path: `comments[${i}].endLine`,
-        message: `Comment "${comment.id}" endLine ${comment.side}:${comment.endLine} is not in "${comment.path}" diff hunks.`,
-        hint: rangeHint
-      });
-    }
-  }
+  const annotatedFiles = new Set(brief.annotations.map((a) => a.path));
   for (const file2 of packet.files) {
-    if (file2.category === "mechanical" || file2.isBinary) {
+    if (!isNonMechanicalFile(file2)) {
       continue;
+    }
+    if (requiresFileExplanation(file2) && !annotatedFiles.has(file2.path) && !filesWithGroupNote.has(file2.path)) {
+      issues.push({
+        code: "MISSING_FILE_EXPLANATION",
+        path: "annotations",
+        message: `Substantive code file "${file2.path}" has neither an inline annotation nor a group file note.`,
+        hint: `Add at least 1 annotation targeting "${file2.path}" (or a non-empty note on its group file ref).`
+      });
     }
     if (coveredAllHunks.has(file2.path)) {
       continue;
@@ -20162,6 +20526,191 @@ function validateReview(packet, rawReview) {
       }
     }
   }
+  if (brief.decisions.length === 0 && (brief.noDecisionsReason === void 0 || brief.noDecisionsReason.trim().length < 10)) {
+    issues.push({
+      code: "MISSING_DECISIONS_OR_REASON",
+      path: "noDecisionsReason",
+      message: "When decisions is empty, noDecisionsReason must explain why (>= 10 characters)."
+    });
+  }
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+  return { ok: true, brief };
+}
+function validateIndependentReview(packet, brief, briefHash, rawReview) {
+  const parsed = ReviewSchema.safeParse(rawReview);
+  if (!parsed.success) {
+    const issues2 = parsed.error.issues.map((issue2) => ({
+      code: "SCHEMA_ERROR",
+      path: issue2.path.length > 0 ? issue2.path.join(".") : "$",
+      message: issue2.message
+    }));
+    return { ok: false, issues: issues2 };
+  }
+  const review = parsed.data;
+  const issues = [];
+  if (review.packetHash !== packet.packetHash) {
+    issues.push({
+      code: "PACKET_HASH_MISMATCH",
+      path: "packetHash",
+      message: `Review packetHash "${review.packetHash}" does not match packet "${packet.packetHash}".`,
+      hint: `Expected packetHash: ${packet.packetHash}`
+    });
+  }
+  if (review.briefHash !== briefHash) {
+    issues.push({
+      code: "BRIEF_HASH_MISMATCH",
+      path: "briefHash",
+      message: `Review briefHash "${review.briefHash}" does not match brief "${briefHash}".`,
+      hint: `Expected briefHash: ${briefHash}`
+    });
+  }
+  checkUniqueIds(review.risks, "risks", issues);
+  checkUniqueIds(review.comments, "comments", issues);
+  const briefIntentIds = new Set(brief.intents.map((i) => i.id));
+  const seenIntentIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < review.intentJudgments.length; i += 1) {
+    const judgment = review.intentJudgments[i];
+    if (judgment === void 0) {
+      continue;
+    }
+    if (!briefIntentIds.has(judgment.intentId)) {
+      issues.push({
+        code: "UNKNOWN_INTENT_ID",
+        path: `intentJudgments[${i}].intentId`,
+        message: `Intent judgment references unknown intentId "${judgment.intentId}".`,
+        hint: `Expected intentIds: ${[...briefIntentIds].join(", ")}`
+      });
+    } else if (seenIntentIds.has(judgment.intentId)) {
+      issues.push({
+        code: "DUPLICATE_INTENT_JUDGMENT",
+        path: `intentJudgments[${i}].intentId`,
+        message: `Duplicate intentJudgment for "${judgment.intentId}".`
+      });
+    } else {
+      seenIntentIds.add(judgment.intentId);
+    }
+  }
+  for (const expectedId of briefIntentIds) {
+    if (!seenIntentIds.has(expectedId)) {
+      issues.push({
+        code: "MISSING_INTENT_JUDGMENT",
+        path: "intentJudgments",
+        message: `Missing intentJudgment for brief intent "${expectedId}".`
+      });
+    }
+  }
+  const briefGroupIds = new Set(brief.groups.map((g) => g.id));
+  const seenGroupIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < review.groupRisks.length; i += 1) {
+    const gr = review.groupRisks[i];
+    if (gr === void 0) {
+      continue;
+    }
+    if (!briefGroupIds.has(gr.groupId)) {
+      issues.push({
+        code: "UNKNOWN_GROUP_ID",
+        path: `groupRisks[${i}].groupId`,
+        message: `groupRisks references unknown groupId "${gr.groupId}".`,
+        hint: `Expected groupIds: ${briefGroupIds.size > 0 ? [...briefGroupIds].join(", ") : "none"}`
+      });
+    } else if (seenGroupIds.has(gr.groupId)) {
+      issues.push({
+        code: "DUPLICATE_GROUP_RISK",
+        path: `groupRisks[${i}].groupId`,
+        message: `Duplicate groupRisk for "${gr.groupId}".`
+      });
+    } else {
+      seenGroupIds.add(gr.groupId);
+    }
+  }
+  for (const expectedGroupId of briefGroupIds) {
+    if (!seenGroupIds.has(expectedGroupId)) {
+      issues.push({
+        code: "MISSING_GROUP_RISK",
+        path: "groupRisks",
+        message: `Missing groupRisk for brief group "${expectedGroupId}".`
+      });
+    }
+  }
+  const fileMap = buildFileMap(packet);
+  validateEvidenceList(
+    review.intentJudgments,
+    "intentJudgments",
+    fileMap,
+    issues
+  );
+  validateEvidenceList(review.risks, "risks", fileMap, issues);
+  validateLineAnchoredItems(review.comments, "comments", fileMap, issues);
+  const riskById = new Map(review.risks.map((r) => [r.id, r]));
+  const commentById = new Map(review.comments.map((c) => [c.id, c]));
+  const seenAspects = /* @__PURE__ */ new Set();
+  for (let i = 0; i < review.rubric.length; i += 1) {
+    const entry = review.rubric[i];
+    if (entry === void 0) {
+      continue;
+    }
+    if (seenAspects.has(entry.aspect)) {
+      issues.push({
+        code: "DUPLICATE_RUBRIC_ASPECT",
+        path: `rubric[${i}].aspect`,
+        message: `Duplicate rubric entry for "${entry.aspect}".`
+      });
+    } else {
+      seenAspects.add(entry.aspect);
+    }
+    if (entry.linkedFindingIds !== void 0) {
+      for (let j = 0; j < entry.linkedFindingIds.length; j += 1) {
+        const fid = entry.linkedFindingIds[j];
+        if (fid !== void 0 && !riskById.has(fid) && !commentById.has(fid)) {
+          issues.push({
+            code: "UNKNOWN_FINDING_ID",
+            path: `rubric[${i}].linkedFindingIds[${j}]`,
+            message: `Rubric "${entry.aspect}" links unknown finding id "${fid}".`
+          });
+        }
+      }
+    }
+    if (entry.status === "concern") {
+      const linked = entry.linkedFindingIds ?? [];
+      if (linked.length === 0) {
+        issues.push({
+          code: "UNLINKED_RUBRIC_CONCERN",
+          path: `rubric[${i}]`,
+          message: `Rubric aspect "${entry.aspect}" has status "concern" without linkedFindingIds.`,
+          hint: "Link at least one risk or comment ID with a line anchor."
+        });
+      } else {
+        const hasAnchoredFinding = linked.some((fid) => {
+          if (commentById.has(fid)) {
+            return true;
+          }
+          const risk = riskById.get(fid);
+          return risk?.evidence.some(
+            (a) => a.side !== void 0 && a.line !== void 0
+          ) ?? false;
+        });
+        if (!hasAnchoredFinding) {
+          issues.push({
+            code: "CONCERN_WITHOUT_ANCHOR",
+            path: `rubric[${i}].linkedFindingIds`,
+            message: `Rubric aspect "${entry.aspect}" has status "concern" but none of its linked findings are anchored to a diff line.`,
+            hint: "Add a line-anchored comment or a risk with side+line evidence."
+          });
+        }
+      }
+    }
+  }
+  for (const aspect of RUBRIC_ASPECTS) {
+    if (!seenAspects.has(aspect)) {
+      issues.push({
+        code: "MISSING_RUBRIC_ASPECT",
+        path: "rubric",
+        message: `Missing required rubric aspect "${aspect}".`
+      });
+    }
+  }
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -20169,22 +20718,31 @@ function validateReview(packet, rawReview) {
 }
 
 // src/infra/fs.ts
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs";
+import { dirname, join } from "node:path";
 var FileSystemError = class extends Error {
   constructor(message) {
     super(message);
     this.name = "FileSystemError";
   }
 };
-function readJsonFile(filePath) {
-  let raw;
+function readTextFile(filePath) {
   try {
-    raw = readFileSync(filePath, "utf8");
+    return readFileSync(filePath, "utf8");
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new FileSystemError(`Failed to read "${filePath}": ${detail}`);
   }
+}
+function readJsonFile(filePath) {
+  const raw = readTextFile(filePath);
   try {
     return JSON.parse(raw);
   } catch (err) {
@@ -20201,6 +20759,25 @@ function writeTextFile(filePath, content) {
     throw new FileSystemError(`Failed to write "${filePath}": ${detail}`);
   }
 }
+function writeTextFileAtomic(filePath, content) {
+  const dir = dirname(filePath);
+  const rand = randomBytes(6).toString("hex");
+  const tempPath = join(dir, `.intent-diff-tmp-${process.pid}-${rand}`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(tempPath, content, { encoding: "utf8", flag: "wx" });
+    renameSync(tempPath, filePath);
+  } catch (err) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(
+      `Failed to atomically write "${filePath}": ${detail}`
+    );
+  }
+}
 
 // src/infra/git.ts
 import { execFileSync } from "node:child_process";
@@ -20208,7 +20785,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 
 // src/domain/diff-parser.ts
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 
 // src/domain/file-classifier.ts
 var LOCKFILE_BASENAMES = /* @__PURE__ */ new Set([
@@ -20564,7 +21141,7 @@ function buildDiffPacket(input2) {
     stats,
     files
   };
-  const packetHash = createHash("sha256").update(JSON.stringify(hashPayload)).digest("hex");
+  const packetHash = createHash2("sha256").update(JSON.stringify(hashPayload)).digest("hex");
   return {
     ...hashPayload,
     packetHash,
@@ -20708,24 +21285,189 @@ function extractDiffPacketFromGit(options) {
   });
 }
 
+// src/render/html-escape.ts
+function escapeHtml(value) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+function serializeJsonForScript(data) {
+  return JSON.stringify(data).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
+// src/render/change-map.ts
+var NODE_WIDTH = 212;
+var NODE_HEIGHT = 46;
+var COL_GAP = 44;
+var ROW_GAP = 46;
+var PAD_X = 12;
+var PAD_Y = 14;
+var MAX_COLS = 3;
+function truncateLabel(text, maxChars) {
+  const chars = [...text];
+  if (chars.length <= maxChars) {
+    return text;
+  }
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}\u2026`;
+}
+function summarizeGroupFiles(group, fileByPath) {
+  let additions = 0;
+  let deletions = 0;
+  for (const ref of group.files) {
+    const file2 = fileByPath.get(ref.path);
+    if (file2 !== void 0) {
+      additions += file2.additions;
+      deletions += file2.deletions;
+    }
+  }
+  const firstPath = group.files[0]?.path ?? "";
+  const basename2 = firstPath.split("/").pop() ?? firstPath;
+  const extraCount = group.files.length > 1 ? ` (+${group.files.length - 1})` : "";
+  const fileLabel = truncateLabel(`${basename2}${extraCount}`, 22);
+  return `${fileLabel} \xB7 +${additions} -${deletions}`;
+}
+function dotColorForRisk(risk) {
+  if (risk === "high") return "var(--danger)";
+  if (risk === "medium") return "var(--warn)";
+  if (risk === "low") return "var(--ok)";
+  return "var(--text-muted)";
+}
+function renderChangeMapSvg(groups, relations, fileByPath, groupRiskById) {
+  if (groups.length === 0) {
+    return "";
+  }
+  const sorted = [...groups].sort((a, b) => a.order - b.order);
+  const cols = Math.min(MAX_COLS, sorted.length);
+  const rows = Math.ceil(sorted.length / cols);
+  const layoutById = /* @__PURE__ */ new Map();
+  const layouts = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const group = sorted[i];
+    if (group === void 0) {
+      continue;
+    }
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = PAD_X + col * (NODE_WIDTH + COL_GAP);
+    const y = PAD_Y + row * (NODE_HEIGHT + ROW_GAP);
+    const layout = {
+      group,
+      col,
+      row,
+      x,
+      y,
+      width: NODE_WIDTH,
+      height: NODE_HEIGHT
+    };
+    layouts.push(layout);
+    layoutById.set(group.id, layout);
+  }
+  let extraBottom = 0;
+  const edgeElements = [];
+  for (const rel of relations) {
+    const from = layoutById.get(rel.from);
+    const to = layoutById.get(rel.to);
+    if (from === void 0 || to === void 0 || from === to) {
+      continue;
+    }
+    const label = truncateLabel(rel.label.trim(), 26);
+    const labelWidth = Math.max(36, Math.min(180, label.length * 6.8 + 12));
+    let d;
+    let lx;
+    let ly;
+    if (from.row === to.row && Math.abs(from.col - to.col) === 1) {
+      const forward = to.col > from.col;
+      const sx = forward ? from.x + from.width : from.x;
+      const ex = forward ? to.x : to.x + to.width;
+      const sy = from.y + from.height / 2;
+      d = `M ${sx} ${sy} L ${ex} ${sy}`;
+      lx = (sx + ex) / 2;
+      ly = sy - 9;
+    } else if (from.row === to.row) {
+      const sx = from.x + from.width / 2;
+      const ex = to.x + to.width / 2;
+      const sy = from.y + from.height;
+      const arcDepth = 26;
+      const cy = sy + arcDepth;
+      d = `M ${sx} ${sy} C ${sx} ${cy}, ${ex} ${cy}, ${ex} ${sy}`;
+      lx = (sx + ex) / 2;
+      ly = sy + arcDepth - 3;
+      if (from.row === rows - 1) {
+        extraBottom = Math.max(extraBottom, 26);
+      }
+    } else {
+      const downward = to.row > from.row;
+      const sx = from.x + from.width / 2;
+      const ex = to.x + to.width / 2;
+      const sy = downward ? from.y + from.height : from.y;
+      const ey = downward ? to.y : to.y + to.height;
+      const midY = (sy + ey) / 2;
+      d = `M ${sx} ${sy} C ${sx} ${midY}, ${ex} ${midY}, ${ex} ${ey}`;
+      lx = (sx + ex) / 2;
+      ly = midY;
+    }
+    edgeElements.push(
+      `<path class="map-edge-line" d="${d}" marker-end="url(#map-arrow)" /><rect class="map-edge-label-bg" x="${Math.round(lx - labelWidth / 2)}" y="${Math.round(ly - 10)}" width="${Math.round(labelWidth)}" height="14" rx="3" /><text class="map-edge-label" x="${Math.round(lx)}" y="${Math.round(ly)}" text-anchor="middle">${escapeHtml(label)}</text>`
+    );
+  }
+  const nodeElements = layouts.map((n) => {
+    const risk = groupRiskById?.get(n.group.id);
+    const dotColor = dotColorForRisk(risk);
+    const titleText = `#${n.group.order} ${truncateLabel(n.group.title, 18)}`;
+    const subText = summarizeGroupFiles(n.group, fileByPath);
+    const tooltip = `#${n.group.order} ${n.group.title} (${n.group.files.map((f) => f.path).join(", ")})`;
+    return `<g class="map-node" tabindex="0" role="button" data-jump-group="${escapeHtml(n.group.id)}" aria-label="${escapeHtml(`Open ${n.group.title} in Code Diff`)}">
+  <title>${escapeHtml(tooltip)}</title>
+  <rect class="map-node-box" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="7" />
+  <circle cx="${n.x + 15}" cy="${n.y + 17}" r="4" fill="${dotColor}" />
+  <text class="map-node-title" x="${n.x + 26}" y="${n.y + 21}">${escapeHtml(titleText)}</text>
+  <text class="map-node-sub" x="${n.x + 26}" y="${n.y + 36}">${escapeHtml(subText)}</text>
+</g>`;
+  });
+  const viewWidth = Math.max(
+    480,
+    PAD_X * 2 + cols * NODE_WIDTH + Math.max(0, cols - 1) * COL_GAP
+  );
+  const viewHeight = PAD_Y * 2 + rows * NODE_HEIGHT + Math.max(0, rows - 1) * ROW_GAP + extraBottom;
+  return `<svg class="change-map-svg" viewBox="0 0 ${viewWidth} ${viewHeight}" role="img" aria-label="Change Map across ${layouts.length} topic group(s)">
+  <defs>
+    <marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" style="color: var(--text-muted);" />
+    </marker>
+  </defs>
+  ${edgeElements.join("\n  ")}
+  ${nodeElements.join("\n  ")}
+</svg>`;
+}
+
 // src/render/client-script.ts
 var CLIENT_SCRIPT = `
 (() => {
-  const dataEl = document.getElementById("intent-diff-data");
-  if (!dataEl || !dataEl.textContent) return;
+  const bundleEl = document.getElementById("intent-diff-bundle");
+  if (!bundleEl || !bundleEl.textContent) return;
 
-  const payload = JSON.parse(dataEl.textContent);
-  const STORAGE_KEY = "intent-diff:v1:" + payload.packetHash;
+  const bundle = JSON.parse(bundleEl.textContent);
+  const packet = bundle.packet;
+  const brief = bundle.brief;
+  const review = bundle.review || null;
+  const STORAGE_KEY = "intent-diff:v2:" + packet.packetHash;
   const THEME_KEY = "intent-diff:color-scheme";
 
   let memoryState = null;
 
   function defaultState() {
+    const riskTriage = {};
+    if (review && Array.isArray(review.risks)) {
+      for (const r of review.risks) {
+        if (r.severity === "high") riskTriage[r.id] = "fix";
+      }
+    }
     return {
+      activeTab: "brief",
       reviewedGroups: {},
       collapsedFiles: {},
       intentDecisions: {},
       intentNotes: {},
+      riskTriage,
+      commentTriage: {},
       lineNotes: {},
       generalNote: "",
     };
@@ -20738,10 +21480,13 @@ var CLIENT_SCRIPT = `
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       return {
+        activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
         intentDecisions: parsed.intentDecisions || {},
         intentNotes: parsed.intentNotes || {},
+        riskTriage: parsed.riskTriage || {},
+        commentTriage: parsed.commentTriage || {},
         lineNotes: parsed.lineNotes || {},
         generalNote: typeof parsed.generalNote === "string" ? parsed.generalNote : "",
       };
@@ -20760,19 +21505,18 @@ var CLIENT_SCRIPT = `
   }
 
   let state = loadState();
+  let activeFilter = "all";
 
-  function noteKey(path, side, line) {
-    return path + "::" + side + "::" + String(line);
+  // TOC active highlight
+  const tocLinks = Array.from(document.querySelectorAll(".toc-link"));
+  for (const link of tocLinks) {
+    link.addEventListener("click", () => {
+      for (const l of tocLinks) l.classList.remove("is-active");
+      link.classList.add("is-active");
+    });
   }
 
-  function parseNoteKey(key) {
-    const parts = key.split("::");
-    const line = Number(parts.pop());
-    const side = parts.pop() || "new";
-    const path = parts.join("::");
-    return { path, side, line };
-  }
-
+  // Theme toggle
   const themeMeta = document.querySelector('meta[name="color-scheme"]');
   const themeBtn = document.getElementById("theme-toggle-btn");
 
@@ -20788,8 +21532,7 @@ var CLIENT_SCRIPT = `
 
   function syncThemeButton() {
     if (!themeBtn) return;
-    const current = getRenderedScheme();
-    themeBtn.textContent = current === "dark" ? "Theme: Dark" : "Theme: Light";
+    themeBtn.textContent = getRenderedScheme() === "dark" ? "Dark" : "Light";
   }
 
   if (themeBtn && themeMeta) {
@@ -20819,14 +21562,98 @@ var CLIENT_SCRIPT = `
     });
   }
 
+  // 2-Tab switcher (Brief / Code Diff)
+  const tabBtnBrief = document.getElementById("tab-btn-brief");
+  const tabBtnDiff = document.getElementById("tab-btn-diff");
+  const panelBrief = document.getElementById("panel-brief");
+  const panelDiff = document.getElementById("panel-diff");
+
+  function setActiveTab(tab) {
+    state.activeTab = tab === "diff" ? "diff" : "brief";
+    saveState(state);
+    const isDiff = state.activeTab === "diff";
+    if (tabBtnBrief) tabBtnBrief.setAttribute("aria-selected", isDiff ? "false" : "true");
+    if (tabBtnDiff) tabBtnDiff.setAttribute("aria-selected", isDiff ? "true" : "false");
+    if (panelBrief) panelBrief.classList.toggle("hidden-by-tab", isDiff);
+    if (panelDiff) panelDiff.classList.toggle("hidden-by-tab", !isDiff);
+  }
+
+  if (tabBtnBrief) tabBtnBrief.addEventListener("click", () => setActiveTab("brief"));
+  if (tabBtnDiff) tabBtnDiff.addEventListener("click", () => setActiveTab("diff"));
+
+  for (const tabBtn of [tabBtnBrief, tabBtnDiff]) {
+    if (!tabBtn) continue;
+    tabBtn.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const next = state.activeTab === "brief" ? "diff" : "brief";
+        setActiveTab(next);
+        const nextBtn = next === "diff" ? tabBtnDiff : tabBtnBrief;
+        if (nextBtn) nextBtn.focus();
+      }
+    });
+  }
+
+  // Focus filters in Code Diff tab
+  const hideReviewedCb = document.getElementById("hide-reviewed-checkbox");
+  const groupSections = Array.from(document.querySelectorAll("section.topic-group"));
+
+  function applyFilters() {
+    const hideReviewed = Boolean(hideReviewedCb && hideReviewedCb.checked);
+
+    for (const comment of document.querySelectorAll(".ai-comment[data-author-role]")) {
+      const role = comment.getAttribute("data-author-role");
+      let hideComment = false;
+      if (activeFilter === "author-only" && role !== "author") hideComment = true;
+      if (activeFilter === "reviewer-only" && role !== "reviewer") hideComment = true;
+      if (activeFilter === "needs-attention" && role === "author") hideComment = true;
+      comment.classList.toggle("hidden-by-filter", hideComment);
+    }
+
+    for (const row of document.querySelectorAll(".comment-thread-row[data-ai-thread]")) {
+      const cards = Array.from(row.querySelectorAll(".ai-comment"));
+      if (cards.length > 0) {
+        const anyVisible = cards.some((c) => !c.classList.contains("hidden-by-filter"));
+        row.classList.toggle("hidden-by-filter", !anyVisible);
+      }
+    }
+
+    for (const group of groupSections) {
+      const gid = group.getAttribute("data-group-id");
+      const isReviewed = gid ? Boolean(state.reviewedGroups[gid]) : false;
+      const hasFinding = group.getAttribute("data-has-finding") === "true";
+      const hasReviewerComment = Boolean(group.querySelector('.ai-comment[data-author-role="reviewer"]'));
+
+      let hideGroup = false;
+      if (hideReviewed && isReviewed) hideGroup = true;
+      if (activeFilter === "needs-attention" && !hasFinding) hideGroup = true;
+      if (activeFilter === "reviewer-only" && !hasReviewerComment) hideGroup = true;
+
+      group.classList.toggle("hidden-by-filter", hideGroup);
+    }
+  }
+
+  for (const btn of document.querySelectorAll(".filter-btn")) {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.getAttribute("data-filter") || "all";
+      for (const sib of document.querySelectorAll(".filter-btn")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      applyFilters();
+    });
+  }
+  if (hideReviewedCb) hideReviewedCb.addEventListener("change", applyFilters);
+
+  // Group review checkboxes
   const groupCheckboxes = Array.from(document.querySelectorAll("[data-group-toggle]"));
-  const progressEl = document.getElementById("review-progress");
+  const briefProgressText = document.getElementById("brief-progress-text");
 
   function updateProgress() {
-    if (!progressEl) return;
     const total = groupCheckboxes.length;
     const done = groupCheckboxes.filter((cb) => cb.checked).length;
-    progressEl.textContent = String(done) + " / " + String(total) + " groups reviewed";
+    if (briefProgressText) {
+      briefProgressText.textContent = String(done) + " / " + String(total) + " groups reviewed";
+    }
   }
 
   for (const cb of groupCheckboxes) {
@@ -20837,27 +21664,51 @@ var CLIENT_SCRIPT = `
       state.reviewedGroups[gid] = cb.checked;
       saveState(state);
       updateProgress();
+      applyFilters();
     });
   }
   updateProgress();
 
+  // Feedback counter
+  const openFeedbackBtn = document.getElementById("open-feedback-btn");
+  function updateFeedbackButtonCount() {
+    if (!openFeedbackBtn) return;
+    let count = 0;
+    if (review) {
+      for (const risk of review.risks || []) {
+        if (state.riskTriage[risk.id] === "fix") count += 1;
+      }
+      for (const comment of review.comments || []) {
+        if (state.commentTriage[comment.id] === "fix") count += 1;
+      }
+    }
+    for (const intent of brief.intents) {
+      if (state.intentDecisions[intent.id] === "needs-fix" || (state.intentNotes[intent.id] || "").trim()) {
+        count += 1;
+      }
+    }
+    count += Object.keys(state.lineNotes).length;
+    if ((state.generalNote || "").trim()) count += 1;
+    openFeedbackBtn.textContent = count > 0 ? "Copy Feedback (" + String(count) + ")" : "Copy Feedback";
+  }
+
+  // Intent controls
   for (const btn of document.querySelectorAll(".decision-btn")) {
     const intentId = btn.getAttribute("data-intent-id");
     const decision = btn.getAttribute("data-decision");
     if (!intentId || !decision) continue;
     btn.setAttribute("aria-pressed", state.intentDecisions[intentId] === decision ? "true" : "false");
     btn.addEventListener("click", () => {
-      const current = state.intentDecisions[intentId];
-      if (current === decision) {
+      if (state.intentDecisions[intentId] === decision) {
         delete state.intentDecisions[intentId];
       } else {
         state.intentDecisions[intentId] = decision;
       }
       saveState(state);
-      for (const sibling of document.querySelectorAll('.decision-btn[data-intent-id="' + CSS.escape(intentId) + '"]')) {
-        const sibDecision = sibling.getAttribute("data-decision");
-        sibling.setAttribute("aria-pressed", state.intentDecisions[intentId] === sibDecision ? "true" : "false");
+      for (const sib of document.querySelectorAll('.decision-btn[data-intent-id="' + CSS.escape(intentId) + '"]')) {
+        sib.setAttribute("aria-pressed", state.intentDecisions[intentId] === sib.getAttribute("data-decision") ? "true" : "false");
       }
+      updateFeedbackButtonCount();
     });
   }
 
@@ -20867,15 +21718,87 @@ var CLIENT_SCRIPT = `
     input.value = state.intentNotes[intentId] || "";
     input.addEventListener("input", () => {
       const val = input.value.trim();
-      if (val) {
-        state.intentNotes[intentId] = input.value;
-      } else {
-        delete state.intentNotes[intentId];
-      }
+      if (val) state.intentNotes[intentId] = input.value;
+      else delete state.intentNotes[intentId];
       saveState(state);
+      updateFeedbackButtonCount();
     });
   }
 
+  // Fix / Dismiss triage buttons
+  function syncTriageUI(type, id) {
+    const map = type === "risk" ? state.riskTriage : state.commentTriage;
+    const current = map[id] || "";
+    for (const btn of document.querySelectorAll('.triage-btn[data-triage-type="' + CSS.escape(type) + '"][data-triage-id="' + CSS.escape(id) + '"]')) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-triage") === current ? "true" : "false");
+    }
+    const card = type === "risk"
+      ? document.querySelector('.risk-item[data-risk-id="' + CSS.escape(id) + '"]')
+      : document.querySelector('.ai-comment[data-comment-id="' + CSS.escape(id) + '"]');
+    if (card) card.classList.toggle("is-dismissed", current === "dismiss");
+  }
+
+  for (const btn of document.querySelectorAll(".triage-btn")) {
+    const type = btn.getAttribute("data-triage-type");
+    const id = btn.getAttribute("data-triage-id");
+    const triage = btn.getAttribute("data-triage");
+    if (!type || !id || !triage) continue;
+    syncTriageUI(type, id);
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const map = type === "risk" ? state.riskTriage : state.commentTriage;
+      if (map[id] === triage) delete map[id];
+      else map[id] = triage;
+      saveState(state);
+      syncTriageUI(type, id);
+      updateFeedbackButtonCount();
+    });
+  }
+
+  // Collapse / expand files
+  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
+  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
+
+  function syncToggleAllButton() {
+    if (!toggleAllFilesBtn) return;
+    const anyOpen = fileDetailsList.some((d) => d.open);
+    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
+  }
+
+  for (const detailsEl of fileDetailsList) {
+    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+    if (!collapseKey) continue;
+    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
+    detailsEl.addEventListener("toggle", () => {
+      const shouldBeCollapsed = !detailsEl.open;
+      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
+        if (shouldBeCollapsed) state.collapsedFiles[collapseKey] = true;
+        else delete state.collapsedFiles[collapseKey];
+        saveState(state);
+      }
+      syncToggleAllButton();
+    });
+  }
+  syncToggleAllButton();
+
+  if (toggleAllFilesBtn) {
+    toggleAllFilesBtn.addEventListener("click", () => {
+      const nextOpen = !fileDetailsList.some((d) => d.open);
+      for (const detailsEl of fileDetailsList) {
+        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+        detailsEl.open = nextOpen;
+        if (collapseKey) {
+          if (nextOpen) delete state.collapsedFiles[collapseKey];
+          else state.collapsedFiles[collapseKey] = true;
+        }
+      }
+      saveState(state);
+      syncToggleAllButton();
+    });
+  }
+
+  // Cross-tab jump links & Change Map SVG nodes
   function findLineRows(path, side, line) {
     const selector =
       side === "old"
@@ -20884,14 +21807,89 @@ var CLIENT_SCRIPT = `
     return Array.from(document.querySelectorAll(selector));
   }
 
+  function ensureFileExpanded(el) {
+    const detailsEl = el.closest("details.file-block");
+    if (detailsEl && !detailsEl.open) {
+      detailsEl.open = true;
+    }
+  }
+
+  function flashTarget(el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("flash-target");
+    setTimeout(() => el.classList.remove("flash-target"), 1600);
+  }
+
+  for (const link of document.querySelectorAll("[data-jump-path]")) {
+    link.addEventListener("click", (event) => {
+      const path = link.getAttribute("data-jump-path");
+      const side = link.getAttribute("data-jump-side");
+      const lineRaw = link.getAttribute("data-jump-line");
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveTab("diff");
+      if (side && lineRaw) {
+        const rows = findLineRows(path, side, Number(lineRaw));
+        if (rows[0]) {
+          const parentGroup = rows[0].closest("section.topic-group");
+          if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
+          ensureFileExpanded(rows[0]);
+          flashTarget(rows[0]);
+          return;
+        }
+      }
+      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
+      if (fileEl) {
+        const parentGroup = fileEl.closest("section.topic-group");
+        if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
+        ensureFileExpanded(fileEl);
+        fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  for (const node of document.querySelectorAll("[data-jump-group]")) {
+    const jumpToGroup = () => {
+      const gid = node.getAttribute("data-jump-group");
+      if (!gid) return;
+      setActiveTab("diff");
+      const groupEl = document.querySelector('section.topic-group[data-group-id="' + CSS.escape(gid) + '"]');
+      if (groupEl) {
+        groupEl.classList.remove("hidden-by-filter");
+        groupEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        groupEl.classList.add("flash-target");
+        setTimeout(() => groupEl.classList.remove("flash-target"), 1600);
+      }
+    };
+    node.addEventListener("click", jumpToGroup);
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        jumpToGroup();
+      }
+    });
+  }
+
+  // User inline line notes (+)
+  function noteKey(path, side, line) {
+    return path + "::" + side + "::" + String(line);
+  }
+
+  function parseNoteKey(key) {
+    const parts = key.split("::");
+    const line = Number(parts.pop());
+    const side = parts.pop() || "new";
+    const path = parts.join("::");
+    return { path, side, line };
+  }
+
   function renderUserNoteForRow(row, path, side, line, startEditing) {
     const tbody = row.parentElement;
     if (!tbody) return;
     const key = noteKey(path, side, line);
     const existingThread = tbody.querySelector('tr.user-note-row[data-note-key="' + CSS.escape(key) + '"]');
-    if (existingThread) {
-      existingThread.remove();
-    }
+    if (existingThread) existingThread.remove();
 
     const saved = state.lineNotes[key];
     if (!saved && !startEditing) return;
@@ -20908,10 +21906,12 @@ var CLIENT_SCRIPT = `
 
     const header = document.createElement("div");
     header.className = "ai-comment-head";
-    const badge = document.createElement("span");
-    badge.className = "badge badge-intent-check";
-    badge.textContent = "Your Note (" + side + ":" + String(line) + ")";
-    header.appendChild(badge);
+    const meta = document.createElement("div");
+    meta.className = "ai-comment-meta";
+    const title = document.createElement("strong");
+    title.textContent = "Your Note (" + side + ":" + String(line) + ")";
+    meta.appendChild(title);
+    header.appendChild(meta);
     box.appendChild(header);
 
     if (startEditing) {
@@ -20940,6 +21940,7 @@ var CLIENT_SCRIPT = `
         delete state.lineNotes[key];
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       const saveBtn = document.createElement("button");
@@ -20961,6 +21962,7 @@ var CLIENT_SCRIPT = `
         }
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       actions.append(cancelBtn, deleteBtn, saveBtn);
@@ -20993,6 +21995,7 @@ var CLIENT_SCRIPT = `
         delete state.lineNotes[key];
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       actions.append(editBtn, delBtn);
@@ -21026,93 +22029,8 @@ var CLIENT_SCRIPT = `
     }
   }
 
-  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
-  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
-
-  function syncToggleAllButton() {
-    if (!toggleAllFilesBtn) return;
-    const anyOpen = fileDetailsList.some((d) => d.open);
-    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All Files" : "Expand All Files";
-  }
-
-  for (const detailsEl of fileDetailsList) {
-    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-    if (!collapseKey) continue;
-    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
-    detailsEl.addEventListener("toggle", () => {
-      const shouldBeCollapsed = !detailsEl.open;
-      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
-        if (shouldBeCollapsed) {
-          state.collapsedFiles[collapseKey] = true;
-        } else {
-          delete state.collapsedFiles[collapseKey];
-        }
-        saveState(state);
-      }
-      syncToggleAllButton();
-    });
-  }
-  syncToggleAllButton();
-
-  if (toggleAllFilesBtn) {
-    toggleAllFilesBtn.addEventListener("click", () => {
-      const anyOpen = fileDetailsList.some((d) => d.open);
-      const nextOpen = !anyOpen;
-      for (const detailsEl of fileDetailsList) {
-        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-        detailsEl.open = nextOpen;
-        if (collapseKey) {
-          if (nextOpen) {
-            delete state.collapsedFiles[collapseKey];
-          } else {
-            state.collapsedFiles[collapseKey] = true;
-          }
-        }
-      }
-      saveState(state);
-      syncToggleAllButton();
-    });
-  }
-
-  function ensureFileExpanded(el) {
-    const detailsEl = el.closest("details.file-block");
-    if (detailsEl && !detailsEl.open) {
-      detailsEl.open = true;
-    }
-  }
-
-  function flashRow(row) {
-    ensureFileExpanded(row);
-    row.scrollIntoView({ behavior: "smooth", block: "center" });
-    row.classList.add("flash-target");
-    setTimeout(() => row.classList.remove("flash-target"), 1600);
-  }
-
-  for (const link of document.querySelectorAll("[data-jump-path]")) {
-    link.addEventListener("click", (event) => {
-      const path = link.getAttribute("data-jump-path");
-      const side = link.getAttribute("data-jump-side");
-      const lineRaw = link.getAttribute("data-jump-line");
-      if (!path) return;
-      if (side && lineRaw) {
-        const rows = findLineRows(path, side, Number(lineRaw));
-        if (rows[0]) {
-          event.preventDefault();
-          flashRow(rows[0]);
-          return;
-        }
-      }
-      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
-      if (fileEl) {
-        event.preventDefault();
-        ensureFileExpanded(fileEl);
-        fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    });
-  }
-
+  // Feedback Dialog
   const dialog = document.getElementById("feedback-dialog");
-  const openFeedbackBtn = document.getElementById("open-feedback-btn");
   const closeFeedbackBtn = document.getElementById("close-feedback-btn");
   const generalNoteEl = document.getElementById("general-note");
   const previewEl = document.getElementById("feedback-markdown");
@@ -21120,27 +22038,65 @@ var CLIENT_SCRIPT = `
   const copyStatusEl = document.getElementById("copy-status");
   const resetStateBtn = document.getElementById("reset-state-btn");
 
+  function formatFirstAnchor(evidence) {
+    if (!Array.isArray(evidence) || evidence.length === 0) return "";
+    const first = evidence[0];
+    if (!first) return "";
+    return first.side && first.line
+      ? first.path + ":" + first.side + ":" + String(first.line)
+      : first.path;
+  }
+
   function buildFeedbackMarkdown() {
     const lines = [
-      "## Review Feedback: " + payload.repoName + " (" + payload.baseRef + " <- " + payload.headRef + ")",
-      "Packet Hash: \`" + payload.packetHash + "\`",
+      "## Review Feedback: " + packet.repoName + " (" + packet.baseRef + " <- " + packet.headRef + ")",
+      "Packet Hash: \`" + packet.packetHash + "\`",
       "",
     ];
 
+    const fixRisks = [];
+    const fixComments = [];
+    if (review) {
+      for (const risk of review.risks || []) {
+        if (state.riskTriage[risk.id] === "fix") {
+          const anchor = formatFirstAnchor(risk.evidence);
+          const anchorStr = anchor ? " \`" + anchor + "\`" : "";
+          fixRisks.push("- [" + risk.id + "] (" + risk.severity.toUpperCase() + ")" + anchorStr + " \u2014 " + risk.title + ": " + risk.detail);
+        }
+      }
+      for (const comment of review.comments || []) {
+        if (state.commentTriage[comment.id] === "fix") {
+          fixComments.push("- [" + comment.id + "] (" + comment.kind + ") \`" + comment.path + ":" + comment.side + ":" + String(comment.line) + "\`: " + comment.body);
+        }
+      }
+    }
+
+    if (fixRisks.length > 0 || fixComments.length > 0) {
+      lines.push("### Accepted Reviewer Findings (Fix)");
+      lines.push(...fixRisks, ...fixComments, "");
+    }
+
+    const judgmentByIntent = {};
+    if (review && Array.isArray(review.intentJudgments)) {
+      for (const j of review.intentJudgments) {
+        judgmentByIntent[j.intentId] = j;
+      }
+    }
+
     const flaggedIntents = [];
-    for (const intent of payload.intents) {
+    for (const intent of brief.intents) {
       const decision = state.intentDecisions[intent.id];
       const note = (state.intentNotes[intent.id] || "").trim();
-      if (decision === "needs-fix" || note.length > 0 || intent.status === "drift" || intent.status === "unverified") {
-        const tag = decision ? decision.toUpperCase() : intent.status.toUpperCase();
+      const reviewStatus = judgmentByIntent[intent.id] ? judgmentByIntent[intent.id].status : "pending";
+      if (decision === "needs-fix" || note.length > 0 || reviewStatus === "drift") {
+        const tag = decision ? decision.toUpperCase() : reviewStatus.toUpperCase();
         flaggedIntents.push("- [" + intent.id + "] (" + tag + ") " + intent.statement + (note ? " \u2014 Note: " + note : ""));
       }
     }
 
     if (flaggedIntents.length > 0) {
       lines.push("### Intent Checks");
-      lines.push(...flaggedIntents);
-      lines.push("");
+      lines.push(...flaggedIntents, "");
     }
 
     const noteEntries = Object.values(state.lineNotes).sort((a, b) => {
@@ -21149,7 +22105,7 @@ var CLIENT_SCRIPT = `
     });
 
     if (noteEntries.length > 0) {
-      lines.push("### Line Notes");
+      lines.push("### Your Line Notes");
       for (const entry of noteEntries) {
         const snippet = entry.snippet ? " (\`" + entry.snippet.trim().slice(0, 80) + "\`)" : "";
         lines.push("- \`" + entry.path + ":" + entry.side + ":" + String(entry.line) + "\`" + snippet + ": " + entry.body);
@@ -21160,11 +22116,10 @@ var CLIENT_SCRIPT = `
     const general = (state.generalNote || "").trim();
     if (general.length > 0) {
       lines.push("### General Note");
-      lines.push(general);
-      lines.push("");
+      lines.push(general, "");
     }
 
-    if (flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
+    if (fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
       lines.push("No issues or notes flagged. Changes look aligned with stated intent.");
     }
 
@@ -21183,6 +22138,7 @@ var CLIENT_SCRIPT = `
       state.generalNote = generalNoteEl.value;
       saveState(state);
       refreshFeedbackPreview();
+      updateFeedbackButtonCount();
     });
   }
 
@@ -21198,7 +22154,6 @@ var CLIENT_SCRIPT = `
     closeFeedbackBtn.addEventListener("click", () => dialog.close());
   }
 
-  // Light-dismiss fallback for browsers without closedby attribute
   if (dialog && !("closedBy" in HTMLDialogElement.prototype)) {
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
@@ -21260,14 +22215,19 @@ var CLIENT_SCRIPT = `
   if (resetStateBtn) {
     resetStateBtn.addEventListener("click", () => {
       state = defaultState();
-      saveState(state);
+      memoryState = state;
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {
+        // ignore SecurityError under restricted file:// storage
       }
       window.location.reload();
     });
   }
+
+  setActiveTab(state.activeTab);
+  applyFilters();
+  updateFeedbackButtonCount();
 })();
 `;
 
@@ -21275,25 +22235,26 @@ var CLIENT_SCRIPT = `
 var REPORT_CSS = `
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f8fa, #0d1117);
+  --bg: light-dark(#fcfcfd, #0d1117);
   --surface: light-dark(#ffffff, #161b22);
-  --surface-muted: light-dark(#f3f4f6, #1f242c);
-  --border: light-dark(#d0d7de, #30363d);
-  --text: light-dark(#1f2328, #e6edf3);
-  --text-muted: light-dark(#656d76, #8b949e);
+  --surface-subtle: light-dark(#f4f5f7, #1c2128);
+  --border: light-dark(#e5e7eb, #2d333b);
+  --border-strong: light-dark(#d0d7de, #3b434d);
+  --text: light-dark(#17191c, #e6edf3);
+  --text-muted: light-dark(#646c75, #8b949e);
   --accent: light-dark(#0969da, #58a6ff);
-  --accent-soft: light-dark(#ddf4ff, #13233a);
+  --accent-soft: light-dark(#edf5ff, #15253a);
   --ok: light-dark(#1a7f37, #3fb950);
-  --ok-soft: light-dark(#dafbe1, #12261e);
+  --ok-soft: light-dark(#eafaf1, #13281d);
   --warn: light-dark(#9a6700, #d29922);
-  --warn-soft: light-dark(#fff8c5, #2b2111);
+  --warn-soft: light-dark(#fff8db, #2a2112);
   --danger: light-dark(#cf222e, #f85149);
   --danger-soft: light-dark(#ffebe9, #31171a);
-  --diff-add-bg: light-dark(#e6ffec, #12261e);
-  --diff-add-gutter: light-dark(#ccffd8, #193829);
+  --diff-add-bg: light-dark(#e8fced, #12261e);
+  --diff-add-gutter: light-dark(#d3f9de, #183628);
   --diff-del-bg: light-dark(#ffebe9, #31171a);
-  --diff-del-gutter: light-dark(#ffd7d5, #4b1d22);
-  --diff-ctx-gutter: light-dark(#f6f8fa, #161b22);
+  --diff-del-gutter: light-dark(#ffd7d5, #481c21);
+  --diff-ctx-gutter: light-dark(#f8f9fb, #161b22);
   --highlight: light-dark(#fff8c5, #3b2e13);
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -21315,7 +22276,7 @@ body {
   margin: 0;
   font-family: var(--sans);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
 }
@@ -21329,95 +22290,117 @@ a:hover {
   text-decoration: underline;
 }
 
+code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+}
+
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 10px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
-.topbar-meta {
+.topbar-left {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .repo-title {
   font-weight: 700;
-  font-size: 16px;
+  font-size: 15px;
 }
 
-.branch-pill,
-.stat-pill,
-.badge {
+.branch-text {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.status-dot-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.status-dot-warn { background: var(--warn); }
+.status-dot-danger { background: var(--danger); }
+.status-dot-ok { background: var(--ok); }
+
+.status-pill-warn { background: var(--warn-soft); color: var(--warn); }
+.status-pill-danger { background: var(--danger-soft); color: var(--danger); }
+.status-pill-ok { background: var(--ok-soft); color: var(--ok); }
+
+.tab-group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
-  background: var(--surface-muted);
+  gap: 2px;
 }
 
-.branch-pill {
+.tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.tab-count {
   font-family: var(--mono);
-  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
-.stat-add {
-  color: var(--ok);
-}
-
-.stat-del {
-  color: var(--danger);
-}
-
-.badge-aligned,
-.badge-ready,
-.badge-low {
-  color: var(--ok);
-  background: var(--ok-soft);
-  border-color: transparent;
-}
-
-.badge-partial,
-.badge-needs-attention,
-.badge-medium,
-.badge-question {
-  color: var(--warn);
-  background: var(--warn-soft);
-  border-color: transparent;
-}
-
-.badge-drift,
-.badge-block,
-.badge-high,
-.badge-risk {
-  color: var(--danger);
-  background: var(--danger-soft);
-  border-color: transparent;
-}
-
-.badge-unverified,
-.badge-intent-check,
-.badge-note {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-
-.topbar-actions {
+.topbar-right {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
@@ -21426,19 +22409,32 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 5px 12px;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: var(--surface-muted);
+  background: var(--surface-subtle);
+}
+
+.btn-subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.btn-subtle:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
 }
 
 .btn-primary {
@@ -21458,24 +22454,576 @@ a:hover {
   font-size: 12px;
 }
 
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
-  display: grid;
-  gap: 20px;
+@media (max-width: 860px) {
+  .topbar {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .topbar-right {
+    justify-content: flex-start;
+  }
 }
 
-.card {
+/* A3 Editorial Shell */
+.editorial-shell {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  display: grid;
+  grid-template-columns: 175px minmax(0, 740px);
+  gap: 36px;
+  align-items: start;
+}
+
+.toc-rail {
+  position: sticky;
+  top: 72px;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.toc-heading {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  padding-left: 8px;
+}
+
+.toc-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-weight: 500;
+  border-left: 2px solid transparent;
+}
+
+.toc-link:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.toc-link.is-active {
+  color: var(--text);
+  font-weight: 600;
+  border-left-color: var(--accent);
+}
+
+.toc-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--danger);
+}
+
+@media (max-width: 900px) {
+  .editorial-shell {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding-top: 20px;
+  }
+  .toc-rail {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .toc-heading {
+    display: none;
+  }
+  .toc-link {
+    border-left: none;
+    padding: 3px 8px;
+  }
+}
+
+.editorial-doc {
+  display: grid;
+  gap: 0;
+}
+
+.doc-section {
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 70px;
+}
+
+.doc-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.doc-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.doc-title {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.doc-lead {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.doc-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.section-title-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.doc-h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.doc-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stat-add {
+  color: var(--ok);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.stat-del {
+  color: var(--danger);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.quiet-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.tag-danger { background: var(--danger-soft); color: var(--danger); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.tag-accent { background: var(--accent-soft); color: var(--accent); }
+.tag-ok { background: var(--ok-soft); color: var(--ok); }
+
+.evidence-link {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  padding: 0 2px;
+}
+
+.evidence-link:hover {
+  text-decoration: none;
+  background: var(--accent-soft);
+}
+
+.evidence-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Slim Change Map SVG */
+.figure-svg-wrap {
+  padding: 4px 0;
+  overflow-x: auto;
+}
+
+.change-map-svg {
+  display: block;
+  width: 100%;
+  min-width: 540px;
+  height: auto;
+}
+
+.map-node {
+  cursor: pointer;
+}
+
+.map-node-box {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  transition: stroke 0.15s ease;
+}
+
+.map-node:hover .map-node-box,
+.map-node:focus-visible .map-node-box {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+.map-edge-line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.3;
+}
+
+.map-edge-label-bg {
+  fill: var(--bg);
+}
+
+.map-edge-label {
+  fill: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.map-node-title {
+  fill: var(--text);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.map-node-sub {
+  fill: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+/* Compact 1-line summary + inline disclosure rows */
+.compact-list {
+  display: grid;
+}
+
+.compact-row {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+
+.compact-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.compact-row:last-child {
+  padding-bottom: 0;
+}
+
+.compact-row.is-dismissed {
+  opacity: 0.45;
+}
+
+.compact-details > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.compact-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.compact-summary-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compact-caret {
+  color: var(--text-muted);
+  font-size: 11px;
+  width: 12px;
+  display: inline-block;
+  transition: transform 0.12s ease;
+}
+
+.compact-details[open] > summary .compact-caret {
+  transform: rotate(90deg);
+}
+
+.compact-summary-title {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.compact-summary-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.compact-body {
+  margin: 6px 0 2px 20px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+  display: grid;
+  gap: 4px;
+}
+
+.compact-body strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.whisper-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.whisper-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.whisper-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.whisper-btn[aria-pressed="true"][data-triage="fix"],
+.whisper-btn[aria-pressed="true"][data-decision="needs-fix"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.whisper-btn[aria-pressed="true"][data-triage="dismiss"] {
+  background: var(--surface-subtle);
+  color: var(--text);
+  text-decoration: line-through;
+}
+
+.whisper-btn[aria-pressed="true"][data-decision="agreed"] {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.inline-input,
+.note-textarea {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.intent-inline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.intent-inline-controls .inline-input {
+  width: 220px;
+}
+
+.rubric-disclosure {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.rubric-disclosure summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  list-style: none;
+}
+
+.rubric-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.rubric-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.rubric-list li {
+  display: grid;
+  grid-template-columns: 210px auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rubric-list li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+@media (max-width: 680px) {
+  .rubric-list li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+.verify-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.verify-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Code Diff Tab */
+.container-wide {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  display: grid;
+  gap: 18px;
+}
+
+.diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  border-radius: 10px;
 }
 
-.card-header {
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.filter-btn {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-btn:hover {
+  color: var(--text);
+  background: var(--surface-subtle);
+}
+
+.filter-btn[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--surface);
+  border-color: transparent;
+}
+
+.jump-pill {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.jump-pill:hover {
+  border-color: var(--accent);
+}
+
+.topic-group {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease;
+}
+
+.topic-group.flash-target {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.group-head {
   padding: 12px 16px;
-  background: var(--surface-muted);
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
@@ -21484,145 +23032,40 @@ a:hover {
   gap: 8px;
 }
 
-.card-body {
-  padding: 16px;
+.group-head-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-h1, h2, h3 {
+.group-head-main h3 {
   margin: 0;
+  font-size: 14px;
 }
 
-.summary-overview {
-  margin: 8px 0 0;
-  color: var(--text-muted);
-}
-
-.intent-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.intent-table th,
-.intent-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.intent-table th {
-  font-size: 12px;
-  color: var(--text-muted);
-  background: var(--surface-muted);
-}
-
-.intent-table tr:last-child td {
-  border-bottom: none;
-}
-
-.evidence-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.evidence-link {
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-}
-
-.intent-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 170px;
-}
-
-.intent-decision-group {
-  display: flex;
-  gap: 4px;
-}
-
-.decision-btn[aria-pressed="true"][data-decision="agreed"] {
-  background: var(--ok-soft);
-  color: var(--ok);
-  border-color: var(--ok);
-}
-
-.decision-btn[aria-pressed="true"][data-decision="needs-fix"] {
-  background: var(--danger-soft);
-  color: var(--danger);
-  border-color: var(--danger);
-}
-
-.inline-input,
-.note-textarea {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.risk-list {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-}
-
-.risk-item {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-}
-
-.risk-item-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-
-.risk-item p {
-  margin: 6px 0 0;
-  color: var(--text-muted);
-}
-
-.topic-group {
-  display: grid;
-  gap: 12px;
-}
-
-.group-title-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.order-badge {
+.group-num {
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #ffffff;
+  color: var(--text-muted);
+}
+
+.group-summary {
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
 
 .review-checkbox-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 12.5px;
   font-weight: 600;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
@@ -21630,27 +23073,27 @@ h1, h2, h3 {
   border-top: 1px solid var(--border);
 }
 
+.file-block:first-of-type {
+  border-top: none;
+}
+
 .file-header {
   list-style: none;
   cursor: pointer;
   padding: 8px 16px;
-  background: var(--surface-muted);
+  background: var(--surface-subtle);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 12.5px;
   user-select: none;
 }
 
 .file-header::-webkit-details-marker {
   display: none;
-}
-
-.file-header:hover {
-  background: var(--bg);
 }
 
 details.file-block[open] > summary.file-header {
@@ -21665,10 +23108,6 @@ details.file-block[open] > summary.file-header {
 }
 
 .file-chevron {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
   color: var(--text-muted);
   transition: transform 0.12s ease;
 }
@@ -21683,9 +23122,10 @@ details.file-block[open] > summary .file-chevron {
 
 .file-note {
   padding: 8px 16px;
-  background: var(--accent-soft);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   font-size: 13px;
+  color: var(--text-muted);
 }
 
 .hunk-header {
@@ -21693,7 +23133,7 @@ details.file-block[open] > summary .file-chevron {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-muted);
-  background: var(--surface-muted);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -21728,7 +23168,7 @@ details.file-block[open] > summary .file-chevron {
 }
 
 .line-note-trigger {
-  opacity: 0.4;
+  opacity: 0.35;
   border: none;
   background: transparent;
   color: var(--accent);
@@ -21745,8 +23185,8 @@ details.file-block[open] > summary .file-chevron {
 }
 
 .diff-num {
-  width: 48px;
-  min-width: 48px;
+  width: 46px;
+  min-width: 46px;
   padding: 0 8px !important;
   text-align: right;
   color: var(--text-muted);
@@ -21760,58 +23200,93 @@ details.file-block[open] > summary .file-chevron {
   white-space: pre;
 }
 
-.diff-row.kind-add td.diff-code {
-  background: var(--diff-add-bg);
-}
-
-.diff-row.kind-add td.diff-num,
-.diff-row.kind-add td.diff-act {
-  background: var(--diff-add-gutter);
-}
-
-.diff-row.kind-delete td.diff-code {
-  background: var(--diff-del-bg);
-}
-
-.diff-row.kind-delete td.diff-num,
-.diff-row.kind-delete td.diff-act {
-  background: var(--diff-del-gutter);
-}
+.diff-row.kind-add td.diff-code { background: var(--diff-add-bg); }
+.diff-row.kind-add td.diff-num, .diff-row.kind-add td.diff-act { background: var(--diff-add-gutter); }
+.diff-row.kind-delete td.diff-code { background: var(--diff-del-bg); }
+.diff-row.kind-delete td.diff-num, .diff-row.kind-delete td.diff-act { background: var(--diff-del-gutter); }
 
 .comment-thread-row td {
-  padding: 8px 16px;
+  padding: 10px 16px;
   background: var(--bg);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 
+.thread-stack {
+  display: grid;
+  gap: 8px;
+  max-width: 860px;
+}
+
 .ai-comment {
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
+  border-left: 3px solid var(--border-strong);
   border-radius: 6px;
   background: var(--surface);
   padding: 8px 12px;
   font-family: var(--sans);
 }
 
-.ai-comment[data-kind="risk"] {
+.ai-comment[data-author-role="author"] {
+  border-left-color: var(--accent);
+}
+
+.ai-comment[data-author-role="reviewer"] {
+  margin-left: 18px;
+  border-left-color: var(--warn);
+}
+
+.ai-comment[data-author-role="reviewer"][data-kind="contradiction"],
+.ai-comment[data-author-role="reviewer"][data-kind="drift"] {
   border-left-color: var(--danger);
 }
 
-.ai-comment[data-kind="question"] {
-  border-left-color: var(--warn);
+.ai-comment.is-dismissed {
+  opacity: 0.52;
 }
 
 .ai-comment-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
   font-size: 12px;
 }
 
+.ai-comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.ai-comment-meta strong {
+  color: var(--text);
+}
+
 .ai-comment-body {
   white-space: pre-wrap;
+  font-size: 13px;
+}
+
+.triage-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.triage-btn[aria-pressed="true"][data-triage="fix"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.triage-btn[aria-pressed="true"][data-triage="dismiss"] {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border-color: var(--border-strong);
 }
 
 .user-note-box {
@@ -21822,6 +23297,7 @@ details.file-block[open] > summary .file-chevron {
   font-family: var(--sans);
   display: grid;
   gap: 8px;
+  max-width: 860px;
 }
 
 .user-note-actions {
@@ -21830,54 +23306,62 @@ details.file-block[open] > summary .file-chevron {
   justify-content: flex-end;
 }
 
+.mechanical-details {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
 .mechanical-details summary {
   padding: 12px 16px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--text-muted);
   cursor: pointer;
-  background: var(--surface-muted);
 }
 
 .mechanical-list {
   margin: 0;
-  padding: 12px 16px;
+  padding: 0 16px 12px;
   list-style: none;
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12.5px;
 }
 
 .mechanical-list li {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--mono);
-  font-size: 13px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
-.mechanical-list li:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.empty-note {
+  padding: 12px 16px;
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 dialog {
-  width: min(760px, calc(100vw - 32px));
+  width: min(720px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
 }
 
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(2px);
 }
 
 .dialog-inner {
-  padding: 16px;
+  padding: 18px;
   display: grid;
   gap: 12px;
 }
@@ -21889,13 +23373,18 @@ dialog::backdrop {
   gap: 12px;
 }
 
+.dialog-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
 .feedback-preview {
   width: 100%;
-  min-height: 220px;
+  min-height: 230px;
   padding: 10px;
   font-family: var(--mono);
   font-size: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: var(--bg);
   color: var(--text);
@@ -21913,13 +23402,11 @@ dialog::backdrop {
   font-size: 12px;
   font-weight: 600;
   color: var(--ok);
-  min-height: 18px;
 }
 
-.empty-note {
-  padding: 12px 16px;
-  color: var(--text-muted);
-  font-style: italic;
+.hidden-by-tab,
+.hidden-by-filter {
+  display: none !important;
 }
 `;
 
@@ -21929,13 +23416,7 @@ var RISK_RANK = {
   medium: 1,
   low: 2
 };
-function escapeHtml(value) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-}
-function serializeJsonForScript(data) {
-  return JSON.stringify(data).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
-}
-function commentAnchorKey(path, side, line) {
+function anchorKey(path, side, line) {
   return `${path}\0${side}\0${line}`;
 }
 function renderEvidenceLinks(evidence, fileIdByPath) {
@@ -21948,46 +23429,91 @@ function renderEvidenceLinks(evidence, fileIdByPath) {
     const href = fileId !== void 0 && anchor2.side !== void 0 && anchor2.line !== void 0 ? `#line-${fileId}-${anchor2.side}-${anchor2.line}` : fileId !== void 0 ? `#file-${fileId}` : "#";
     const jumpAttrs = anchor2.side !== void 0 && anchor2.line !== void 0 ? `data-jump-path="${escapeHtml(anchor2.path)}" data-jump-side="${anchor2.side}" data-jump-line="${anchor2.line}"` : `data-jump-path="${escapeHtml(anchor2.path)}"`;
     return `<a class="evidence-link" href="${escapeHtml(href)}" ${jumpAttrs}>${escapeHtml(label)}</a>`;
-  }).join("");
+  }).join(" ");
   return `<div class="evidence-list">${items}</div>`;
 }
-function renderInlineComments(comments) {
-  if (comments.length === 0) {
-    return "";
+function severityTagClass(severity) {
+  if (severity === "high") return "tag-danger";
+  if (severity === "medium") return "tag-warn";
+  return "";
+}
+function verdictPillInfo(review) {
+  if (review === void 0) {
+    return {
+      pillClass: "status-dot-label",
+      dotClass: "status-dot",
+      label: "review pending"
+    };
   }
-  const blocks = comments.map((c) => {
-    const rangeText = c.endLine !== void 0 && c.endLine > c.line ? `L${c.line}\u2013L${c.endLine}` : `L${c.line}`;
-    return `<div class="ai-comment" data-kind="${escapeHtml(c.kind)}">
+  if (review.verdict === "block") {
+    return {
+      pillClass: "status-dot-label status-pill-danger",
+      dotClass: "status-dot status-dot-danger",
+      label: "block"
+    };
+  }
+  if (review.verdict === "needs-attention") {
+    return {
+      pillClass: "status-dot-label status-pill-warn",
+      dotClass: "status-dot status-dot-warn",
+      label: "needs-attention"
+    };
+  }
+  return {
+    pillClass: "status-dot-label status-pill-ok",
+    dotClass: "status-dot status-dot-ok",
+    label: "ready"
+  };
+}
+function formatLineSpan(line, endLine) {
+  return endLine !== void 0 && endLine > line ? `L${line}\u2013L${endLine}` : `L${line}`;
+}
+function renderAuthorAnnotationCard(a) {
+  const span = formatLineSpan(a.line, a.endLine);
+  return `<div class="ai-comment" data-author-role="author" data-kind="${escapeHtml(a.kind)}">
   <div class="ai-comment-head">
-    <span class="badge badge-${escapeHtml(c.kind)}">${escapeHtml(c.kind)}</span>
-    <span>${escapeHtml(c.side)}:${escapeHtml(rangeText)}</span>
+    <div class="ai-comment-meta">
+      <strong>Author \xB7 ${escapeHtml(a.kind)}</strong>
+      <span>${escapeHtml(a.side)}:${escapeHtml(span)}</span>
+    </div>
+  </div>
+  <div class="ai-comment-body">${escapeHtml(a.body)}</div>
+</div>`;
+}
+function renderReviewerCommentCard(c) {
+  const span = formatLineSpan(c.line, c.endLine);
+  const tagClass = c.kind === "contradiction" || c.kind === "drift" ? "quiet-tag tag-danger" : c.kind === "risk" || c.kind === "question" ? "quiet-tag tag-warn" : "quiet-tag";
+  return `<div class="ai-comment" data-author-role="reviewer" data-kind="${escapeHtml(c.kind)}" data-comment-id="${escapeHtml(c.id)}">
+  <div class="ai-comment-head">
+    <div class="ai-comment-meta">
+      <span class="${tagClass}">Reviewer \xB7 ${escapeHtml(c.kind)}</span>
+      <span>${escapeHtml(c.side)}:${escapeHtml(span)}</span>
+    </div>
+    <div class="triage-group">
+      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="fix" aria-pressed="false">Fix</button>
+      <button type="button" class="btn btn-sm triage-btn" data-triage-type="comment" data-triage-id="${escapeHtml(c.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
+    </div>
   </div>
   <div class="ai-comment-body">${escapeHtml(c.body)}</div>
 </div>`;
-  }).join("\n");
-  return `<tr class="comment-thread-row"><td colspan="4">${blocks}</td></tr>`;
 }
-function collectMatchingComments(filePath, line, commentMap) {
+function collectAnchoredItems(filePath, line, itemMap) {
   const result = [];
   if (line.oldLine !== null) {
-    const oldMatches = commentMap.get(
-      commentAnchorKey(filePath, "old", line.oldLine)
-    );
+    const oldMatches = itemMap.get(anchorKey(filePath, "old", line.oldLine));
     if (oldMatches !== void 0) {
       result.push(...oldMatches);
     }
   }
   if (line.newLine !== null) {
-    const newMatches = commentMap.get(
-      commentAnchorKey(filePath, "new", line.newLine)
-    );
+    const newMatches = itemMap.get(anchorKey(filePath, "new", line.newLine));
     if (newMatches !== void 0) {
       result.push(...newMatches);
     }
   }
   return result;
 }
-function renderDiffLineRow(file2, line, commentMap) {
+function renderDiffLineRow(file2, line, annotationMap, commentMap) {
   const prefix = line.kind === "add" ? "+" : line.kind === "delete" ? "-" : " ";
   const primarySide = line.newLine !== null ? "new" : "old";
   const primaryNum = line.newLine ?? line.oldLine;
@@ -22001,13 +23527,24 @@ function renderDiffLineRow(file2, line, commentMap) {
   <td class="diff-num">${line.newLine !== null ? line.newLine : ""}</td>
   <td class="diff-code">${escapeHtml(prefix + line.content)}</td>
 </tr>`;
-  const matchedComments = collectMatchingComments(file2.path, line, commentMap);
-  const commentRow = renderInlineComments(matchedComments);
-  return commentRow.length > 0 ? `${row}
-${commentRow}` : row;
+  const matchedAnnotations = collectAnchoredItems(
+    file2.path,
+    line,
+    annotationMap
+  );
+  const matchedComments = collectAnchoredItems(file2.path, line, commentMap);
+  if (matchedAnnotations.length === 0 && matchedComments.length === 0) {
+    return row;
+  }
+  const stack = [
+    ...matchedAnnotations.map(renderAuthorAnnotationCard),
+    ...matchedComments.map(renderReviewerCommentCard)
+  ].join("\n");
+  return `${row}
+<tr class="comment-thread-row" data-ai-thread="true"><td colspan="4"><div class="thread-stack">${stack}</div></td></tr>`;
 }
-function renderHunk(file2, hunk, commentMap) {
-  const rows = hunk.lines.map((line) => renderDiffLineRow(file2, line, commentMap)).join("\n");
+function renderHunk(file2, hunk, annotationMap, commentMap) {
+  const rows = hunk.lines.map((line) => renderDiffLineRow(file2, line, annotationMap, commentMap)).join("\n");
   return `<div class="hunk-header">${escapeHtml(hunk.hunkId)} \xB7 ${escapeHtml(hunk.header)}</div>
 <div class="diff-scroll">
   <table class="diff-table">
@@ -22024,11 +23561,11 @@ function selectFileHunks(file2, hunkIds) {
   const wanted = new Set(hunkIds);
   return file2.hunks.filter((h) => wanted.has(h.hunkId));
 }
-function renderGroupFile(groupId, file2, hunkIds, note, commentMap, seenFileIds) {
+function renderGroupFile(groupId, file2, hunkIds, note, annotationMap, commentMap, seenFileIds) {
   const pathLabel = file2.oldPath !== null ? `${file2.oldPath} \u2192 ${file2.path}` : file2.path;
   const hunksToRender = selectFileHunks(file2, hunkIds);
-  const body = file2.contentOmitted ? `<div class="empty-note">Diff content omitted (${escapeHtml(file2.categoryReason)}).</div>` : hunksToRender.length === 0 ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>` : hunksToRender.map((hunk) => renderHunk(file2, hunk, commentMap)).join("\n");
-  const noteBanner = note !== void 0 && note.trim().length > 0 ? `<div class="file-note">${escapeHtml(note)}</div>` : "";
+  const body = file2.contentOmitted ? `<div class="empty-note">Diff content omitted (${escapeHtml(file2.categoryReason)}).</div>` : hunksToRender.length === 0 ? `<div class="empty-note">No textual hunks (mode-only or empty file change).</div>` : hunksToRender.map((hunk) => renderHunk(file2, hunk, annotationMap, commentMap)).join("\n");
+  const noteBanner = note !== void 0 && note.trim().length > 0 ? `<div class="file-note"><strong>Author Note:</strong> ${escapeHtml(note)}</div>` : "";
   const fileIdAttr = seenFileIds.has(file2.fileId) ? "" : `id="file-${escapeHtml(file2.fileId)}" `;
   seenFileIds.add(file2.fileId);
   return `<details ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file2.path)}" data-file-collapse-key="${escapeHtml(`${groupId}::${file2.path}`)}" open>
@@ -22036,8 +23573,7 @@ function renderGroupFile(groupId, file2, hunkIds, note, commentMap, seenFileIds)
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       <strong>${escapeHtml(pathLabel)}</strong>
-      <span class="badge">${escapeHtml(file2.status)}</span>
-      <span class="badge">${escapeHtml(file2.category)}</span>
+      <span class="muted">${escapeHtml(file2.status)}</span>
     </div>
     <div>
       <span class="stat-add">+${file2.additions}</span>
@@ -22048,7 +23584,7 @@ function renderGroupFile(groupId, file2, hunkIds, note, commentMap, seenFileIds)
   ${body}
 </details>`;
 }
-function renderTopicGroup(group, fileByPath, commentMap, seenFileIds) {
+function renderTopicGroup(group, groupRisk, hasFinding, fileByPath, annotationMap, commentMap, seenFileIds) {
   const filesHtml = group.files.map((ref) => {
     const file2 = fileByPath.get(ref.path);
     if (file2 === void 0) {
@@ -22059,114 +23595,256 @@ function renderTopicGroup(group, fileByPath, commentMap, seenFileIds) {
       file2,
       ref.hunkIds,
       ref.note,
+      annotationMap,
       commentMap,
       seenFileIds
     );
   }).join("\n");
-  return `<section class="card topic-group" data-group-id="${escapeHtml(group.id)}">
-  <div class="card-header">
-    <div class="group-title-wrap">
-      <span class="order-badge">#${group.order}</span>
+  const riskBadge = groupRisk === void 0 ? "" : groupRisk === "low" ? `<span class="muted">low risk</span>` : `<span class="quiet-tag ${severityTagClass(groupRisk)}"><span class="status-dot ${groupRisk === "high" ? "status-dot-danger" : "status-dot-warn"}"></span>${escapeHtml(groupRisk)} risk</span>`;
+  return `<section class="topic-group" id="group-${escapeHtml(group.id)}" data-group-id="${escapeHtml(group.id)}" data-has-finding="${hasFinding ? "true" : "false"}">
+  <div class="group-head">
+    <div class="group-head-main">
+      <span class="group-num">#${group.order}</span>
       <h3>${escapeHtml(group.title)}</h3>
-      <span class="badge badge-${escapeHtml(group.risk)}">risk: ${escapeHtml(group.risk)}</span>
+      ${riskBadge}
     </div>
     <label class="review-checkbox-label">
       <input type="checkbox" data-group-toggle="${escapeHtml(group.id)}">
       Reviewed
     </label>
   </div>
-  <div class="card-body">
-    <div>${escapeHtml(group.summary)}</div>
-  </div>
+  <div class="group-summary">${escapeHtml(group.summary)}</div>
   ${filesHtml}
 </section>`;
 }
-function renderHtmlReport(packet, review) {
+function renderActionNeededSection(review, fileIdByPath) {
+  const sortedRisks = [...review.risks].sort(
+    (a, b) => RISK_RANK[a.severity] - RISK_RANK[b.severity]
+  );
+  const risksHtml = sortedRisks.length > 0 ? `<div class="compact-list">
+  ${sortedRisks.map((risk) => {
+    const openAttr = risk.severity === "high" ? " open" : "";
+    const tagClass = severityTagClass(risk.severity);
+    return `<div class="compact-row risk-item" data-risk-id="${escapeHtml(risk.id)}">
+  <details class="compact-details"${openAttr}>
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <span class="quiet-tag ${tagClass}">${escapeHtml(risk.severity)}</span>
+        <span class="compact-summary-title">${escapeHtml(risk.id)}: ${escapeHtml(risk.title)}</span>
+        ${renderEvidenceLinks(risk.evidence, fileIdByPath)}
+      </div>
+      <div class="whisper-actions">
+        <button type="button" class="whisper-btn triage-btn" data-triage-type="risk" data-triage-id="${escapeHtml(risk.id)}" data-triage="fix" aria-pressed="${risk.severity === "high" ? "true" : "false"}">Fix</button>
+        <button type="button" class="whisper-btn triage-btn" data-triage-type="risk" data-triage-id="${escapeHtml(risk.id)}" data-triage="dismiss" aria-pressed="false">Dismiss</button>
+      </div>
+    </summary>
+    <div class="compact-body">
+      <div>${escapeHtml(risk.detail)}</div>
+    </div>
+  </details>
+</div>`;
+  }).join("\n  ")}
+</div>` : `<div class="muted">No risks flagged by independent review. ${escapeHtml(review.overview)}</div>`;
+  const concernCount = review.rubric.filter(
+    (r) => r.status === "concern"
+  ).length;
+  const passCount = review.rubric.filter((r) => r.status === "pass").length;
+  const naCount = review.rubric.filter((r) => r.status === "n/a").length;
+  const rubricSummaryParts = [
+    `${concernCount} concern${concernCount === 1 ? "" : "s"}`,
+    `${passCount} pass`,
+    ...naCount > 0 ? [`${naCount} n/a`] : []
+  ];
+  const rubricItemsHtml = review.rubric.map((entry, idx) => {
+    const statusClass = entry.status === "concern" ? "quiet-tag tag-danger" : "quiet-tag";
+    return `<li>
+  <code>${idx + 1}. ${escapeHtml(entry.aspect)}</code>
+  <span class="${statusClass}">${escapeHtml(entry.status)}</span>
+  <span>${escapeHtml(entry.rationale)}</span>
+</li>`;
+  }).join("\n");
+  return `<section id="sec-actions" class="doc-section">
+  <div class="section-title-bar">
+    <h2 class="doc-h2">Action Needed</h2>
+    <span class="doc-hint">${sortedRisks.length} finding(s) \xB7 ${escapeHtml(review.verdict)}</span>
+  </div>
+  ${risksHtml}
+  <details class="rubric-disclosure">
+    <summary>
+      <span>6-Aspect Rubric: ${escapeHtml(rubricSummaryParts.join(" \xB7 "))}</span>
+      <span>\u5C55\u958B &#9662;</span>
+    </summary>
+    <ul class="rubric-list">
+      ${rubricItemsHtml}
+    </ul>
+  </details>
+</section>`;
+}
+function renderVerificationListItems(items) {
+  if (items.length === 0) {
+    return `<li class="muted">(none)</li>`;
+  }
+  return items.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n");
+}
+function buildIndexMap(items, keyFn) {
+  const map2 = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const key = keyFn(item);
+    const list = map2.get(key);
+    if (list === void 0) {
+      map2.set(key, [item]);
+    } else {
+      list.push(item);
+    }
+  }
+  return map2;
+}
+function renderHtmlReport(packet, brief, briefHash, review) {
   const fileByPath = /* @__PURE__ */ new Map();
   const fileIdByPath = /* @__PURE__ */ new Map();
   for (const file2 of packet.files) {
     fileByPath.set(file2.path, file2);
     fileIdByPath.set(file2.path, file2.fileId);
   }
-  const commentMap = /* @__PURE__ */ new Map();
-  for (const comment of review.comments) {
-    const key = commentAnchorKey(comment.path, comment.side, comment.line);
-    const list = commentMap.get(key);
-    if (list === void 0) {
-      commentMap.set(key, [comment]);
-    } else {
-      list.push(comment);
-    }
+  const annotationMap = buildIndexMap(
+    brief.annotations,
+    (a) => anchorKey(a.path, a.side, a.line)
+  );
+  const commentMap = buildIndexMap(
+    review?.comments ?? [],
+    (c) => anchorKey(c.path, c.side, c.line)
+  );
+  const judgmentByIntent = /* @__PURE__ */ new Map();
+  for (const j of review?.intentJudgments ?? []) {
+    judgmentByIntent.set(j.intentId, j);
   }
-  const sortedRisks = [...review.risks].sort(
-    (a, b) => RISK_RANK[a.severity] - RISK_RANK[b.severity]
+  const groupRiskById = /* @__PURE__ */ new Map();
+  for (const gr of review?.groupRisks ?? []) {
+    groupRiskById.set(gr.groupId, gr.risk);
+  }
+  const commentPaths = new Set((review?.comments ?? []).map((c) => c.path));
+  const sortedGroups = [...brief.groups].sort((a, b) => a.order - b.order);
+  const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
+  const mechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f));
+  const pill = verdictPillInfo(review);
+  const workingTreeBadge = packet.includeWorkingTree ? `<span class="quiet-tag tag-accent">+working-tree</span>` : "";
+  const changeMapSvg = renderChangeMapSvg(
+    sortedGroups,
+    brief.relations,
+    fileByPath,
+    review !== void 0 ? groupRiskById : void 0
   );
-  const sortedGroups = [...review.groups].sort((a, b) => a.order - b.order);
-  const mechanicalFiles = packet.files.filter(
-    (f) => f.category === "mechanical" || f.isBinary
-  );
-  const intentRows = review.intents.map(
-    (intent) => `<tr>
-  <td><code>${escapeHtml(intent.id)}</code></td>
-  <td>${escapeHtml(intent.statement)}</td>
-  <td><span class="badge badge-${escapeHtml(intent.status)}">${escapeHtml(intent.status)}</span></td>
-  <td>
-    <div>${escapeHtml(intent.rationale)}</div>
-    ${renderEvidenceLinks(intent.evidence, fileIdByPath)}
-  </td>
-  <td>
-    <div class="intent-controls">
-      <div class="intent-decision-group">
-        <button type="button" class="btn btn-sm decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
-        <button type="button" class="btn btn-sm decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
+  const tocItems = [
+    `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
+    ...sortedGroups.length > 0 ? [`<a class="toc-link" href="#sec-map">Change Map</a>`] : [],
+    ...review !== void 0 ? [
+      `<a class="toc-link" href="#sec-actions"><span>Action Needed</span>${review.risks.length > 0 ? `<span class="toc-badge">${review.risks.length}</span>` : ""}</a>`
+    ] : [],
+    `<a class="toc-link" href="#sec-intents">Intents</a>`,
+    `<a class="toc-link" href="#sec-decisions">Decisions</a>`,
+    `<a class="toc-link" href="#sec-verification">Verification</a>`
+  ].join("\n      ");
+  const changeMapSection = sortedGroups.length > 0 ? `<section id="sec-map" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Change Map</h2>
+          <span class="doc-hint">\u30AF\u30EA\u30C3\u30AF\u3067 Code Diff \u3078\u79FB\u52D5</span>
+        </div>
+        <div class="figure-svg-wrap">
+          ${changeMapSvg}
+        </div>
+      </section>` : "";
+  const actionNeededSection = review !== void 0 ? renderActionNeededSection(review, fileIdByPath) : "";
+  const intentRowsHtml = brief.intents.map((intent) => {
+    const judgment = judgmentByIntent.get(intent.id);
+    const statusLabel = judgment !== void 0 ? judgment.status : "pending";
+    const statusTagClass = judgment === void 0 ? "quiet-tag" : judgment.status === "drift" ? "quiet-tag tag-danger" : judgment.status === "partial" || judgment.status === "unverified" ? "quiet-tag tag-warn" : "quiet-tag";
+    const openByDefault = judgment === void 0 || judgment.status !== "aligned";
+    const allEvidence = [...intent.evidence, ...judgment?.evidence ?? []];
+    const reviewLine = judgment !== void 0 ? `<div><strong>Review:</strong> ${escapeHtml(judgment.rationale)}</div>` : "";
+    return `<div class="compact-row">
+  <details class="compact-details"${openByDefault ? " open" : ""}>
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <code>${escapeHtml(intent.id)}</code>
+        <span class="${statusTagClass}">${escapeHtml(statusLabel)}</span>
+        <span class="compact-summary-title">${escapeHtml(intent.statement)}</span>
+        ${renderEvidenceLinks(allEvidence, fileIdByPath)}
       </div>
-      <input type="text" class="inline-input" data-intent-note="${escapeHtml(intent.id)}" placeholder="Optional note...">
+    </summary>
+    <div class="compact-body">
+      <div><strong>Author:</strong> ${escapeHtml(intent.authorSummary)}</div>
+      ${reviewLine}
+      <div class="intent-inline-controls">
+        <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
+        <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
+        <input type="text" class="inline-input" data-intent-note="${escapeHtml(intent.id)}" placeholder="Optional note...">
+      </div>
     </div>
-  </td>
-</tr>`
-  ).join("\n");
-  const risksSection = sortedRisks.length > 0 ? `<section class="card">
-  <div class="card-header"><h2>Risks &amp; Unverified Assumptions</h2></div>
-  <div class="risk-list">
-    ${sortedRisks.map(
-    (risk) => `<div class="risk-item">
-      <div class="risk-item-head">
-        <span class="badge badge-${escapeHtml(risk.severity)}">${escapeHtml(risk.severity)}</span>
-        <span>${escapeHtml(risk.title)}</span>
-      </div>
-      <p>${escapeHtml(risk.detail)}</p>
-      ${renderEvidenceLinks(risk.evidence, fileIdByPath)}
-    </div>`
-  ).join("\n")}
-  </div>
-</section>` : "";
-  const seenFileIds = /* @__PURE__ */ new Set();
-  const groupsHtml = sortedGroups.length > 0 ? sortedGroups.map((g) => renderTopicGroup(g, fileByPath, commentMap, seenFileIds)).join("\n") : `<section class="card"><div class="card-body"><div class="empty-note">No non-mechanical changes to review.</div></div></section>`;
-  const mechanicalSection = mechanicalFiles.length > 0 ? `<section class="card">
-  <details class="mechanical-details">
-    <summary>Mechanical / Low-Risk Changes (${mechanicalFiles.length} file(s) omitted from reading order)</summary>
-    <ul class="mechanical-list">
-      ${mechanicalFiles.map(
-    (f) => `<li>
-        <span><strong>${escapeHtml(f.path)}</strong> <span class="badge">${escapeHtml(f.categoryReason)}</span></span>
-        <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
-      </li>`
-  ).join("\n")}
-    </ul>
   </details>
-</section>` : "";
-  const embeddedPayload = {
-    packetHash: packet.packetHash,
-    repoName: packet.repoName,
-    baseRef: packet.baseRef,
-    headRef: packet.headRef,
-    intents: review.intents.map((i) => ({
-      id: i.id,
-      statement: i.statement,
-      status: i.status
-    }))
+</div>`;
+  }).join("\n");
+  const decisionsBodyHtml = brief.decisions.length > 0 ? `<div class="compact-list">
+  ${brief.decisions.map(
+    (d) => `<div class="compact-row">
+  <details class="compact-details">
+    <summary>
+      <div class="compact-summary-left">
+        <span class="compact-caret">&#9656;</span>
+        <span class="compact-summary-title">${escapeHtml(d.id)}: ${escapeHtml(d.title)}</span>
+        <span class="compact-summary-note">\u2014 ${escapeHtml(d.choice)}</span>
+        ${renderEvidenceLinks(d.evidence, fileIdByPath)}
+      </div>
+    </summary>
+    <div class="compact-body">
+      <div><strong>Choice:</strong> ${escapeHtml(d.choice)}</div>
+      <div><strong>Why:</strong> ${escapeHtml(d.reason)}</div>
+      <div><strong>Alternatives:</strong> ${escapeHtml(d.alternatives)}</div>
+    </div>
+  </details>
+</div>`
+  ).join("\n  ")}
+</div>` : `<div class="muted">${escapeHtml(brief.noDecisionsReason ?? "No architectural decisions recorded.")}</div>`;
+  const jumpPillsHtml = sortedGroups.map(
+    (g) => `<button type="button" class="jump-pill" data-jump-group="${escapeHtml(g.id)}">#${g.order} ${escapeHtml(g.title)}</button>`
+  ).join("\n        ");
+  const seenFileIds = /* @__PURE__ */ new Set();
+  const groupsHtml = sortedGroups.length > 0 ? sortedGroups.map((g) => {
+    const gRisk = groupRiskById.get(g.id);
+    const hasComment = g.files.some(
+      (ref) => commentPaths.has(ref.path)
+    );
+    const hasFinding = gRisk === "high" || gRisk === "medium" || hasComment;
+    return renderTopicGroup(
+      g,
+      gRisk,
+      hasFinding,
+      fileByPath,
+      annotationMap,
+      commentMap,
+      seenFileIds
+    );
+  }).join("\n") : `<section class="topic-group"><div class="empty-note">No non-mechanical changes to review.</div></section>`;
+  const mechanicalSection = mechanicalFiles.length > 0 ? `<details class="mechanical-details">
+      <summary>Mechanical / Low-Risk Changes (${mechanicalFiles.length} file(s) omitted from reading order)</summary>
+      <ul class="mechanical-list">
+        ${mechanicalFiles.map(
+    (f) => `<li>
+          <span><strong>${escapeHtml(f.path)}</strong> <span class="muted">(${escapeHtml(f.categoryReason)})</span></span>
+          <span><span class="stat-add">+${f.additions}</span> <span class="stat-del">-${f.deletions}</span></span>
+        </li>`
+  ).join("\n        ")}
+      </ul>
+    </details>` : "";
+  const bundlePayload = {
+    schemaVersion: "2.0",
+    packet,
+    brief,
+    briefHash,
+    ...review !== void 0 ? { review } : {}
   };
-  const workingTreeBadge = packet.includeWorkingTree ? `<span class="badge badge-question">+working-tree</span>` : "";
+  const statusSubline = review !== void 0 ? `Author Brief \uFF0B Independent Review (${escapeHtml(review.verdict)})` : "Author Brief\uFF08Review Pending \u2014 run intent-diff-review in a separate session\uFF09";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22179,60 +23857,130 @@ function renderHtmlReport(packet, review) {
       if (saved === "light" || saved === "dark") {
         document.querySelector('meta[name="color-scheme"]').setAttribute("content", saved);
       }
-    } catch {}
+    } catch {
+      // ignore SecurityError under restricted file:// storage
+    }
   </script>
   <title>intent-diff: ${escapeHtml(packet.repoName)} (${escapeHtml(packet.baseRef)}..${escapeHtml(packet.headRef)})</title>
   <style>${REPORT_CSS}</style>
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-meta">
+    <div class="topbar-left">
       <span class="repo-title">${escapeHtml(packet.repoName)}</span>
-      <span class="branch-pill">${escapeHtml(packet.baseRef)} &larr; ${escapeHtml(packet.headRef)}</span>
+      <span class="branch-text">${escapeHtml(packet.baseRef)} &larr; ${escapeHtml(packet.headRef)}</span>
       ${workingTreeBadge}
-      <span class="badge badge-${escapeHtml(review.summary.verdict)}">${escapeHtml(review.summary.verdict)}</span>
-      <span class="stat-pill"><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
-      <span id="review-progress" class="stat-pill">0 / ${sortedGroups.length} groups reviewed</span>
+      <span id="review-state-badge" class="${pill.pillClass}">
+        <span class="${pill.dotClass}"></span>
+        <span>${escapeHtml(pill.label)}</span>
+      </span>
     </div>
-    <div class="topbar-actions">
-      <button id="toggle-all-files-btn" type="button" class="btn">Collapse All Files</button>
-      <button id="theme-toggle-btn" type="button" class="btn">Theme</button>
-      <button id="open-feedback-btn" type="button" class="btn btn-primary">Copy Feedback for Agent</button>
+
+    <div class="tab-group" role="tablist" aria-label="Report views">
+      <button id="tab-btn-brief" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-brief">
+        Brief
+      </button>
+      <button id="tab-btn-diff" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-diff">
+        Code Diff <span class="tab-count">${nonMechanicalFiles.length} files</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button id="theme-toggle-btn" type="button" class="btn btn-subtle">Theme</button>
+      <button id="open-feedback-btn" type="button" class="btn btn-primary">Copy Feedback</button>
     </div>
   </header>
 
-  <main class="container">
-    <section class="card">
-      <div class="card-header">
-        <h1>${escapeHtml(review.summary.headline)}</h1>
-        <span class="branch-pill">${escapeHtml(packet.mergeBaseCommit.slice(0, 8))}..${escapeHtml(packet.headCommit.slice(0, 8))}</span>
-      </div>
-      <div class="card-body">
-        <p class="summary-overview">${escapeHtml(review.summary.overview)}</p>
-      </div>
-    </section>
+  <main id="panel-brief" class="editorial-shell" role="tabpanel" aria-labelledby="tab-btn-brief">
+    <nav class="toc-rail" aria-label="Document sections">
+      <div class="toc-heading">Contents</div>
+      ${tocItems}
+    </nav>
 
-    <section class="card">
-      <div class="card-header"><h2>Intent Alignment Matrix</h2></div>
-      <div class="diff-scroll">
-        <table class="intent-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Stated Intent</th>
-              <th>Status</th>
-              <th>Rationale &amp; Evidence</th>
-              <th>Your Check</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${intentRows}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <article class="editorial-doc">
+      <section id="sec-overview" class="doc-section">
+        <div class="doc-title-row">
+          <h1 class="doc-title">${escapeHtml(brief.summary.headline)}</h1>
+          <span class="branch-text">${escapeHtml(packet.mergeBaseCommit.slice(0, 8))}..${escapeHtml(packet.headCommit.slice(0, 8))}</span>
+        </div>
+        <p class="doc-lead">${escapeHtml(brief.summary.overview)}</p>
+        <div class="doc-meta-line">
+          <span><span class="stat-add">+${packet.stats.additions}</span> <span class="stat-del">-${packet.stats.deletions}</span> (${packet.stats.totalFiles} files)</span>
+          <span>\xB7</span>
+          <span id="brief-progress-text">0 / ${sortedGroups.length} groups reviewed</span>
+          <span>\xB7</span>
+          <span>${statusSubline}</span>
+        </div>
+      </section>
 
-    ${risksSection}
+      ${changeMapSection}
+      ${actionNeededSection}
+
+      <section id="sec-intents" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Intents</h2>
+          <span class="doc-hint">${brief.intents.length} intent(s)</span>
+        </div>
+        <div class="compact-list">
+          ${intentRowsHtml}
+        </div>
+      </section>
+
+      <section id="sec-decisions" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Design Decisions</h2>
+          <span class="doc-hint">${brief.decisions.length} decision(s)</span>
+        </div>
+        ${decisionsBodyHtml}
+      </section>
+
+      <section id="sec-verification" class="doc-section">
+        <div class="section-title-bar">
+          <h2 class="doc-h2">Verification</h2>
+          <span class="doc-hint">Verified: ${brief.verification.verified.length} \xB7 Unverified: ${brief.verification.unverified.length}</span>
+        </div>
+        <div class="compact-list">
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot" style="background:var(--accent);"></span>
+              <span>Unverified / Assumptions</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.unverified)}
+            </ul>
+          </div>
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot status-dot-ok"></span>
+              <span>Verified</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.verified)}
+            </ul>
+          </div>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff">
+    <div class="diff-toolbar">
+      <div class="toolbar-group">
+        <span class="muted" style="margin-right:2px;">Jump:</span>
+        ${jumpPillsHtml}
+      </div>
+      <div class="toolbar-group">
+        <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-btn" data-filter="needs-attention" aria-pressed="false">Needs Attention</button>
+        <button type="button" class="filter-btn" data-filter="author-only" aria-pressed="false">Author</button>
+        <button type="button" class="filter-btn" data-filter="reviewer-only" aria-pressed="false">Reviewer</button>
+      </div>
+      <div class="toolbar-group">
+        <label class="review-checkbox-label"><input type="checkbox" id="hide-reviewed-checkbox"> Hide Reviewed</label>
+        <button id="toggle-all-files-btn" type="button" class="btn btn-sm">Collapse All</button>
+      </div>
+    </div>
+
     ${groupsHtml}
     ${mechanicalSection}
   </main>
@@ -22240,7 +23988,7 @@ function renderHtmlReport(packet, review) {
   <dialog id="feedback-dialog" closedby="any" aria-labelledby="feedback-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-head">
-        <h2 id="feedback-dialog-title">Feedback for Coding Agent</h2>
+        <h2 id="feedback-dialog-title">Feedback for Implementation Agent</h2>
         <button id="close-feedback-btn" type="button" class="btn btn-sm">Close</button>
       </div>
       <label for="general-note"><strong>General Note</strong></label>
@@ -22257,7 +24005,7 @@ function renderHtmlReport(packet, review) {
     </div>
   </dialog>
 
-  <script id="intent-diff-data" type="application/json">${serializeJsonForScript(embeddedPayload)}</script>
+  <script id="intent-diff-bundle" type="application/json">${serializeJsonForScript(bundlePayload)}</script>
   <script>${CLIENT_SCRIPT}</script>
 </body>
 </html>
@@ -22265,14 +24013,17 @@ function renderHtmlReport(packet, review) {
 }
 
 // src/cli/main.ts
-var VERSION = "0.1.0";
+var VERSION = "0.2.0";
 var HELP_TEXT = `intent-diff v${VERSION}
 
 Usage:
-  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>]
-  intent-diff validate --packet <path> --review <path> [--json]
-  intent-diff build --packet <path> --review <path> [--out <path>]
-  intent-diff schema [--out <path>]
+  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>] [--worksheet <path>]
+  intent-diff validate-brief --packet <path> --brief <path> [--json]
+  intent-diff build --packet <path> --brief <path> [--out <path>]
+  intent-diff unpack --html <path> [--out <path>]
+  intent-diff validate-review --html <path> --review <path> [--json]
+  intent-diff merge-review --html <path> --review <path> [--out <path>]
+  intent-diff schema [--kind brief|review] [--out <path>]
 
 Options:
   -h, --help      Show this help message
@@ -22299,12 +24050,38 @@ function readPacketAtBoundary(packetPath) {
     throw err;
   }
 }
+function readBundleFromHtmlPath(htmlPath) {
+  const html = readTextFile(resolve(htmlPath));
+  return extractBundleFromHtml(html);
+}
 function formatValidationIssues(issues) {
   return issues.map((issue2) => {
     const hint = issue2.hint !== void 0 ? `
     hint: ${issue2.hint}` : "";
     return `  [${issue2.code}] ${issue2.path}: ${issue2.message}${hint}`;
   }).join("\n");
+}
+function emitValidationOutput(ok, issues, asJson) {
+  if (ok) {
+    if (asJson) {
+      process.stdout.write(`${JSON.stringify({ ok: true })}
+`);
+    } else {
+      process.stdout.write("OK\n");
+    }
+    return 0;
+  }
+  if (asJson) {
+    process.stdout.write(`${JSON.stringify({ ok: false, issues }, null, 2)}
+`);
+  } else {
+    process.stderr.write(
+      `Validation failed (${issues.length} issue(s)):
+${formatValidationIssues(issues)}
+`
+    );
+  }
+  return 1;
 }
 function handleExtract(args) {
   const { values } = parseArgs({
@@ -22313,7 +24090,8 @@ function handleExtract(args) {
       base: { type: "string" },
       "working-tree": { type: "boolean", default: false },
       cwd: { type: "string" },
-      out: { type: "string" }
+      out: { type: "string" },
+      worksheet: { type: "string" }
     },
     strict: true,
     allowPositionals: false
@@ -22334,68 +24112,59 @@ function handleExtract(args) {
   } else {
     process.stdout.write(serialized);
   }
+  if (values.worksheet !== void 0) {
+    const worksheetPath = resolve(values.worksheet);
+    const worksheet = generateBriefWorksheet(packet);
+    writeTextFile(worksheetPath, `${JSON.stringify(worksheet, null, 2)}
+`);
+    process.stdout.write(`${worksheetPath}
+`);
+  }
 }
-function handleValidate(args) {
+function handleValidateBrief(args) {
   const { values } = parseArgs({
     args: [...args],
     options: {
       packet: { type: "string" },
-      review: { type: "string" },
+      brief: { type: "string" },
       json: { type: "boolean", default: false }
     },
     strict: true,
     allowPositionals: false
   });
-  if (values.packet === void 0 || values.review === void 0) {
+  if (values.packet === void 0 || values.brief === void 0) {
     throw new CliUsageError(
-      "validate requires both --packet <path> and --review <path>."
+      "validate-brief requires both --packet <path> and --brief <path>."
     );
   }
   const packet = readPacketAtBoundary(values.packet);
-  const rawReview = readJsonFile(resolve(values.review));
-  const result = validateReview(packet, rawReview);
-  if (result.ok) {
-    if (values.json) {
-      process.stdout.write(`${JSON.stringify({ ok: true })}
-`);
-    } else {
-      process.stdout.write("OK\n");
-    }
-    return 0;
-  }
-  if (values.json) {
-    process.stdout.write(
-      `${JSON.stringify({ ok: false, issues: result.issues }, null, 2)}
-`
-    );
-  } else {
-    process.stderr.write(
-      `Validation failed (${result.issues.length} issue(s)):
-${formatValidationIssues(result.issues)}
-`
-    );
-  }
-  return 1;
+  const rawBrief = readJsonFile(resolve(values.brief));
+  const result = validateAuthorBrief(packet, rawBrief);
+  return emitValidationOutput(
+    result.ok,
+    result.ok ? [] : result.issues,
+    values.json
+  );
 }
 function handleBuild(args) {
   const { values } = parseArgs({
     args: [...args],
     options: {
       packet: { type: "string" },
-      review: { type: "string" },
+      brief: { type: "string" },
       out: { type: "string" }
     },
     strict: true,
     allowPositionals: false
   });
-  if (values.packet === void 0 || values.review === void 0) {
+  if (values.packet === void 0 || values.brief === void 0) {
     throw new CliUsageError(
-      "build requires both --packet <path> and --review <path>."
+      "build requires both --packet <path> and --brief <path>."
     );
   }
   const packet = readPacketAtBoundary(values.packet);
-  const rawReview = readJsonFile(resolve(values.review));
-  const result = validateReview(packet, rawReview);
+  const rawBrief = readJsonFile(resolve(values.brief));
+  const result = validateAuthorBrief(packet, rawBrief);
   if (!result.ok) {
     process.stderr.write(
       `Validation failed (${result.issues.length} issue(s)):
@@ -22404,10 +24173,11 @@ ${formatValidationIssues(result.issues)}
     );
     return 1;
   }
-  const html = renderHtmlReport(packet, result.review);
+  const briefHash = computeBriefHash(result.brief);
+  const html = renderHtmlReport(packet, result.brief, briefHash);
   if (values.out !== void 0) {
     const outPath = resolve(values.out);
-    writeTextFile(outPath, html);
+    writeTextFileAtomic(outPath, html);
     process.stdout.write(`${outPath}
 `);
   } else {
@@ -22415,16 +24185,138 @@ ${formatValidationIssues(result.issues)}
   }
   return 0;
 }
-function handleSchema(args) {
+function handleUnpack(args) {
   const { values } = parseArgs({
     args: [...args],
     options: {
+      html: { type: "string" },
       out: { type: "string" }
     },
     strict: true,
     allowPositionals: false
   });
-  const serialized = `${JSON.stringify(getReviewJsonSchema(), null, 2)}
+  if (values.html === void 0) {
+    throw new CliUsageError("unpack requires --html <path>.");
+  }
+  const bundle = readBundleFromHtmlPath(values.html);
+  const unpacked = {
+    schemaVersion: "2.0",
+    packet: bundle.packet,
+    brief: bundle.brief,
+    briefHash: bundle.briefHash,
+    worksheet: generateReviewWorksheet(
+      bundle.packet,
+      bundle.brief,
+      bundle.briefHash
+    )
+  };
+  const serialized = `${JSON.stringify(unpacked, null, 2)}
+`;
+  if (values.out !== void 0) {
+    const outPath = resolve(values.out);
+    writeTextFile(outPath, serialized);
+    process.stdout.write(`${outPath}
+`);
+  } else {
+    process.stdout.write(serialized);
+  }
+}
+function handleValidateReview(args) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      html: { type: "string" },
+      review: { type: "string" },
+      json: { type: "boolean", default: false }
+    },
+    strict: true,
+    allowPositionals: false
+  });
+  if (values.html === void 0 || values.review === void 0) {
+    throw new CliUsageError(
+      "validate-review requires both --html <path> and --review <path>."
+    );
+  }
+  const bundle = readBundleFromHtmlPath(values.html);
+  const rawReview = readJsonFile(resolve(values.review));
+  const result = validateIndependentReview(
+    bundle.packet,
+    bundle.brief,
+    bundle.briefHash,
+    rawReview
+  );
+  return emitValidationOutput(
+    result.ok,
+    result.ok ? [] : result.issues,
+    values.json
+  );
+}
+function handleMergeReview(args) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      html: { type: "string" },
+      review: { type: "string" },
+      out: { type: "string" }
+    },
+    strict: true,
+    allowPositionals: false
+  });
+  if (values.html === void 0 || values.review === void 0) {
+    throw new CliUsageError(
+      "merge-review requires both --html <path> and --review <path>."
+    );
+  }
+  const htmlPath = resolve(values.html);
+  const bundle = readBundleFromHtmlPath(htmlPath);
+  const rawReview = readJsonFile(resolve(values.review));
+  const result = validateIndependentReview(
+    bundle.packet,
+    bundle.brief,
+    bundle.briefHash,
+    rawReview
+  );
+  if (!result.ok) {
+    process.stderr.write(
+      `Validation failed (${result.issues.length} issue(s)):
+${formatValidationIssues(result.issues)}
+`
+    );
+    return 1;
+  }
+  const mergedHtml = renderHtmlReport(
+    bundle.packet,
+    bundle.brief,
+    bundle.briefHash,
+    result.review
+  );
+  const targetPath = values.out !== void 0 ? resolve(values.out) : htmlPath;
+  writeTextFileAtomic(targetPath, mergedHtml);
+  process.stdout.write(`${targetPath}
+`);
+  return 0;
+}
+function handleSchema(args) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      kind: { type: "string", default: "brief" },
+      out: { type: "string" }
+    },
+    strict: true,
+    allowPositionals: false
+  });
+  let schema;
+  if (values.kind === "brief") {
+    schema = getBriefJsonSchema();
+  } else if (values.kind === "review") {
+    schema = getReviewJsonSchema();
+  } else {
+    throw new CliUsageError(
+      `Unknown schema kind "${values.kind}". Expected "brief" or "review".`
+    );
+  }
+  const serialized = `${JSON.stringify(schema, null, 2)}
 `;
   if (values.out !== void 0) {
     const outPath = resolve(values.out);
@@ -22452,10 +24344,17 @@ function main() {
     case "extract":
       handleExtract(subArgs);
       return 0;
-    case "validate":
-      return handleValidate(subArgs);
+    case "validate-brief":
+      return handleValidateBrief(subArgs);
     case "build":
       return handleBuild(subArgs);
+    case "unpack":
+      handleUnpack(subArgs);
+      return 0;
+    case "validate-review":
+      return handleValidateReview(subArgs);
+    case "merge-review":
+      return handleMergeReview(subArgs);
     case "schema":
       handleSchema(subArgs);
       return 0;

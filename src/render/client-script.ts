@@ -1,20 +1,32 @@
 export const CLIENT_SCRIPT = `
 (() => {
-  const dataEl = document.getElementById("intent-diff-data");
-  if (!dataEl || !dataEl.textContent) return;
+  const bundleEl = document.getElementById("intent-diff-bundle");
+  if (!bundleEl || !bundleEl.textContent) return;
 
-  const payload = JSON.parse(dataEl.textContent);
-  const STORAGE_KEY = "intent-diff:v1:" + payload.packetHash;
+  const bundle = JSON.parse(bundleEl.textContent);
+  const packet = bundle.packet;
+  const brief = bundle.brief;
+  const review = bundle.review || null;
+  const STORAGE_KEY = "intent-diff:v2:" + packet.packetHash;
   const THEME_KEY = "intent-diff:color-scheme";
 
   let memoryState = null;
 
   function defaultState() {
+    const riskTriage = {};
+    if (review && Array.isArray(review.risks)) {
+      for (const r of review.risks) {
+        if (r.severity === "high") riskTriage[r.id] = "fix";
+      }
+    }
     return {
+      activeTab: "brief",
       reviewedGroups: {},
       collapsedFiles: {},
       intentDecisions: {},
       intentNotes: {},
+      riskTriage,
+      commentTriage: {},
       lineNotes: {},
       generalNote: "",
     };
@@ -27,10 +39,13 @@ export const CLIENT_SCRIPT = `
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       return {
+        activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
         intentDecisions: parsed.intentDecisions || {},
         intentNotes: parsed.intentNotes || {},
+        riskTriage: parsed.riskTriage || {},
+        commentTriage: parsed.commentTriage || {},
         lineNotes: parsed.lineNotes || {},
         generalNote: typeof parsed.generalNote === "string" ? parsed.generalNote : "",
       };
@@ -49,19 +64,18 @@ export const CLIENT_SCRIPT = `
   }
 
   let state = loadState();
+  let activeFilter = "all";
 
-  function noteKey(path, side, line) {
-    return path + "::" + side + "::" + String(line);
+  // TOC active highlight
+  const tocLinks = Array.from(document.querySelectorAll(".toc-link"));
+  for (const link of tocLinks) {
+    link.addEventListener("click", () => {
+      for (const l of tocLinks) l.classList.remove("is-active");
+      link.classList.add("is-active");
+    });
   }
 
-  function parseNoteKey(key) {
-    const parts = key.split("::");
-    const line = Number(parts.pop());
-    const side = parts.pop() || "new";
-    const path = parts.join("::");
-    return { path, side, line };
-  }
-
+  // Theme toggle
   const themeMeta = document.querySelector('meta[name="color-scheme"]');
   const themeBtn = document.getElementById("theme-toggle-btn");
 
@@ -77,8 +91,7 @@ export const CLIENT_SCRIPT = `
 
   function syncThemeButton() {
     if (!themeBtn) return;
-    const current = getRenderedScheme();
-    themeBtn.textContent = current === "dark" ? "Theme: Dark" : "Theme: Light";
+    themeBtn.textContent = getRenderedScheme() === "dark" ? "Dark" : "Light";
   }
 
   if (themeBtn && themeMeta) {
@@ -108,14 +121,98 @@ export const CLIENT_SCRIPT = `
     });
   }
 
+  // 2-Tab switcher (Brief / Code Diff)
+  const tabBtnBrief = document.getElementById("tab-btn-brief");
+  const tabBtnDiff = document.getElementById("tab-btn-diff");
+  const panelBrief = document.getElementById("panel-brief");
+  const panelDiff = document.getElementById("panel-diff");
+
+  function setActiveTab(tab) {
+    state.activeTab = tab === "diff" ? "diff" : "brief";
+    saveState(state);
+    const isDiff = state.activeTab === "diff";
+    if (tabBtnBrief) tabBtnBrief.setAttribute("aria-selected", isDiff ? "false" : "true");
+    if (tabBtnDiff) tabBtnDiff.setAttribute("aria-selected", isDiff ? "true" : "false");
+    if (panelBrief) panelBrief.classList.toggle("hidden-by-tab", isDiff);
+    if (panelDiff) panelDiff.classList.toggle("hidden-by-tab", !isDiff);
+  }
+
+  if (tabBtnBrief) tabBtnBrief.addEventListener("click", () => setActiveTab("brief"));
+  if (tabBtnDiff) tabBtnDiff.addEventListener("click", () => setActiveTab("diff"));
+
+  for (const tabBtn of [tabBtnBrief, tabBtnDiff]) {
+    if (!tabBtn) continue;
+    tabBtn.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const next = state.activeTab === "brief" ? "diff" : "brief";
+        setActiveTab(next);
+        const nextBtn = next === "diff" ? tabBtnDiff : tabBtnBrief;
+        if (nextBtn) nextBtn.focus();
+      }
+    });
+  }
+
+  // Focus filters in Code Diff tab
+  const hideReviewedCb = document.getElementById("hide-reviewed-checkbox");
+  const groupSections = Array.from(document.querySelectorAll("section.topic-group"));
+
+  function applyFilters() {
+    const hideReviewed = Boolean(hideReviewedCb && hideReviewedCb.checked);
+
+    for (const comment of document.querySelectorAll(".ai-comment[data-author-role]")) {
+      const role = comment.getAttribute("data-author-role");
+      let hideComment = false;
+      if (activeFilter === "author-only" && role !== "author") hideComment = true;
+      if (activeFilter === "reviewer-only" && role !== "reviewer") hideComment = true;
+      if (activeFilter === "needs-attention" && role === "author") hideComment = true;
+      comment.classList.toggle("hidden-by-filter", hideComment);
+    }
+
+    for (const row of document.querySelectorAll(".comment-thread-row[data-ai-thread]")) {
+      const cards = Array.from(row.querySelectorAll(".ai-comment"));
+      if (cards.length > 0) {
+        const anyVisible = cards.some((c) => !c.classList.contains("hidden-by-filter"));
+        row.classList.toggle("hidden-by-filter", !anyVisible);
+      }
+    }
+
+    for (const group of groupSections) {
+      const gid = group.getAttribute("data-group-id");
+      const isReviewed = gid ? Boolean(state.reviewedGroups[gid]) : false;
+      const hasFinding = group.getAttribute("data-has-finding") === "true";
+      const hasReviewerComment = Boolean(group.querySelector('.ai-comment[data-author-role="reviewer"]'));
+
+      let hideGroup = false;
+      if (hideReviewed && isReviewed) hideGroup = true;
+      if (activeFilter === "needs-attention" && !hasFinding) hideGroup = true;
+      if (activeFilter === "reviewer-only" && !hasReviewerComment) hideGroup = true;
+
+      group.classList.toggle("hidden-by-filter", hideGroup);
+    }
+  }
+
+  for (const btn of document.querySelectorAll(".filter-btn")) {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.getAttribute("data-filter") || "all";
+      for (const sib of document.querySelectorAll(".filter-btn")) {
+        sib.setAttribute("aria-pressed", sib === btn ? "true" : "false");
+      }
+      applyFilters();
+    });
+  }
+  if (hideReviewedCb) hideReviewedCb.addEventListener("change", applyFilters);
+
+  // Group review checkboxes
   const groupCheckboxes = Array.from(document.querySelectorAll("[data-group-toggle]"));
-  const progressEl = document.getElementById("review-progress");
+  const briefProgressText = document.getElementById("brief-progress-text");
 
   function updateProgress() {
-    if (!progressEl) return;
     const total = groupCheckboxes.length;
     const done = groupCheckboxes.filter((cb) => cb.checked).length;
-    progressEl.textContent = String(done) + " / " + String(total) + " groups reviewed";
+    if (briefProgressText) {
+      briefProgressText.textContent = String(done) + " / " + String(total) + " groups reviewed";
+    }
   }
 
   for (const cb of groupCheckboxes) {
@@ -126,27 +223,51 @@ export const CLIENT_SCRIPT = `
       state.reviewedGroups[gid] = cb.checked;
       saveState(state);
       updateProgress();
+      applyFilters();
     });
   }
   updateProgress();
 
+  // Feedback counter
+  const openFeedbackBtn = document.getElementById("open-feedback-btn");
+  function updateFeedbackButtonCount() {
+    if (!openFeedbackBtn) return;
+    let count = 0;
+    if (review) {
+      for (const risk of review.risks || []) {
+        if (state.riskTriage[risk.id] === "fix") count += 1;
+      }
+      for (const comment of review.comments || []) {
+        if (state.commentTriage[comment.id] === "fix") count += 1;
+      }
+    }
+    for (const intent of brief.intents) {
+      if (state.intentDecisions[intent.id] === "needs-fix" || (state.intentNotes[intent.id] || "").trim()) {
+        count += 1;
+      }
+    }
+    count += Object.keys(state.lineNotes).length;
+    if ((state.generalNote || "").trim()) count += 1;
+    openFeedbackBtn.textContent = count > 0 ? "Copy Feedback (" + String(count) + ")" : "Copy Feedback";
+  }
+
+  // Intent controls
   for (const btn of document.querySelectorAll(".decision-btn")) {
     const intentId = btn.getAttribute("data-intent-id");
     const decision = btn.getAttribute("data-decision");
     if (!intentId || !decision) continue;
     btn.setAttribute("aria-pressed", state.intentDecisions[intentId] === decision ? "true" : "false");
     btn.addEventListener("click", () => {
-      const current = state.intentDecisions[intentId];
-      if (current === decision) {
+      if (state.intentDecisions[intentId] === decision) {
         delete state.intentDecisions[intentId];
       } else {
         state.intentDecisions[intentId] = decision;
       }
       saveState(state);
-      for (const sibling of document.querySelectorAll('.decision-btn[data-intent-id="' + CSS.escape(intentId) + '"]')) {
-        const sibDecision = sibling.getAttribute("data-decision");
-        sibling.setAttribute("aria-pressed", state.intentDecisions[intentId] === sibDecision ? "true" : "false");
+      for (const sib of document.querySelectorAll('.decision-btn[data-intent-id="' + CSS.escape(intentId) + '"]')) {
+        sib.setAttribute("aria-pressed", state.intentDecisions[intentId] === sib.getAttribute("data-decision") ? "true" : "false");
       }
+      updateFeedbackButtonCount();
     });
   }
 
@@ -156,15 +277,87 @@ export const CLIENT_SCRIPT = `
     input.value = state.intentNotes[intentId] || "";
     input.addEventListener("input", () => {
       const val = input.value.trim();
-      if (val) {
-        state.intentNotes[intentId] = input.value;
-      } else {
-        delete state.intentNotes[intentId];
-      }
+      if (val) state.intentNotes[intentId] = input.value;
+      else delete state.intentNotes[intentId];
       saveState(state);
+      updateFeedbackButtonCount();
     });
   }
 
+  // Fix / Dismiss triage buttons
+  function syncTriageUI(type, id) {
+    const map = type === "risk" ? state.riskTriage : state.commentTriage;
+    const current = map[id] || "";
+    for (const btn of document.querySelectorAll('.triage-btn[data-triage-type="' + CSS.escape(type) + '"][data-triage-id="' + CSS.escape(id) + '"]')) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-triage") === current ? "true" : "false");
+    }
+    const card = type === "risk"
+      ? document.querySelector('.risk-item[data-risk-id="' + CSS.escape(id) + '"]')
+      : document.querySelector('.ai-comment[data-comment-id="' + CSS.escape(id) + '"]');
+    if (card) card.classList.toggle("is-dismissed", current === "dismiss");
+  }
+
+  for (const btn of document.querySelectorAll(".triage-btn")) {
+    const type = btn.getAttribute("data-triage-type");
+    const id = btn.getAttribute("data-triage-id");
+    const triage = btn.getAttribute("data-triage");
+    if (!type || !id || !triage) continue;
+    syncTriageUI(type, id);
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const map = type === "risk" ? state.riskTriage : state.commentTriage;
+      if (map[id] === triage) delete map[id];
+      else map[id] = triage;
+      saveState(state);
+      syncTriageUI(type, id);
+      updateFeedbackButtonCount();
+    });
+  }
+
+  // Collapse / expand files
+  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
+  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
+
+  function syncToggleAllButton() {
+    if (!toggleAllFilesBtn) return;
+    const anyOpen = fileDetailsList.some((d) => d.open);
+    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
+  }
+
+  for (const detailsEl of fileDetailsList) {
+    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+    if (!collapseKey) continue;
+    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
+    detailsEl.addEventListener("toggle", () => {
+      const shouldBeCollapsed = !detailsEl.open;
+      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
+        if (shouldBeCollapsed) state.collapsedFiles[collapseKey] = true;
+        else delete state.collapsedFiles[collapseKey];
+        saveState(state);
+      }
+      syncToggleAllButton();
+    });
+  }
+  syncToggleAllButton();
+
+  if (toggleAllFilesBtn) {
+    toggleAllFilesBtn.addEventListener("click", () => {
+      const nextOpen = !fileDetailsList.some((d) => d.open);
+      for (const detailsEl of fileDetailsList) {
+        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
+        detailsEl.open = nextOpen;
+        if (collapseKey) {
+          if (nextOpen) delete state.collapsedFiles[collapseKey];
+          else state.collapsedFiles[collapseKey] = true;
+        }
+      }
+      saveState(state);
+      syncToggleAllButton();
+    });
+  }
+
+  // Cross-tab jump links & Change Map SVG nodes
   function findLineRows(path, side, line) {
     const selector =
       side === "old"
@@ -173,14 +366,89 @@ export const CLIENT_SCRIPT = `
     return Array.from(document.querySelectorAll(selector));
   }
 
+  function ensureFileExpanded(el) {
+    const detailsEl = el.closest("details.file-block");
+    if (detailsEl && !detailsEl.open) {
+      detailsEl.open = true;
+    }
+  }
+
+  function flashTarget(el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("flash-target");
+    setTimeout(() => el.classList.remove("flash-target"), 1600);
+  }
+
+  for (const link of document.querySelectorAll("[data-jump-path]")) {
+    link.addEventListener("click", (event) => {
+      const path = link.getAttribute("data-jump-path");
+      const side = link.getAttribute("data-jump-side");
+      const lineRaw = link.getAttribute("data-jump-line");
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveTab("diff");
+      if (side && lineRaw) {
+        const rows = findLineRows(path, side, Number(lineRaw));
+        if (rows[0]) {
+          const parentGroup = rows[0].closest("section.topic-group");
+          if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
+          ensureFileExpanded(rows[0]);
+          flashTarget(rows[0]);
+          return;
+        }
+      }
+      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
+      if (fileEl) {
+        const parentGroup = fileEl.closest("section.topic-group");
+        if (parentGroup) parentGroup.classList.remove("hidden-by-filter");
+        ensureFileExpanded(fileEl);
+        fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  for (const node of document.querySelectorAll("[data-jump-group]")) {
+    const jumpToGroup = () => {
+      const gid = node.getAttribute("data-jump-group");
+      if (!gid) return;
+      setActiveTab("diff");
+      const groupEl = document.querySelector('section.topic-group[data-group-id="' + CSS.escape(gid) + '"]');
+      if (groupEl) {
+        groupEl.classList.remove("hidden-by-filter");
+        groupEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        groupEl.classList.add("flash-target");
+        setTimeout(() => groupEl.classList.remove("flash-target"), 1600);
+      }
+    };
+    node.addEventListener("click", jumpToGroup);
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        jumpToGroup();
+      }
+    });
+  }
+
+  // User inline line notes (+)
+  function noteKey(path, side, line) {
+    return path + "::" + side + "::" + String(line);
+  }
+
+  function parseNoteKey(key) {
+    const parts = key.split("::");
+    const line = Number(parts.pop());
+    const side = parts.pop() || "new";
+    const path = parts.join("::");
+    return { path, side, line };
+  }
+
   function renderUserNoteForRow(row, path, side, line, startEditing) {
     const tbody = row.parentElement;
     if (!tbody) return;
     const key = noteKey(path, side, line);
     const existingThread = tbody.querySelector('tr.user-note-row[data-note-key="' + CSS.escape(key) + '"]');
-    if (existingThread) {
-      existingThread.remove();
-    }
+    if (existingThread) existingThread.remove();
 
     const saved = state.lineNotes[key];
     if (!saved && !startEditing) return;
@@ -197,10 +465,12 @@ export const CLIENT_SCRIPT = `
 
     const header = document.createElement("div");
     header.className = "ai-comment-head";
-    const badge = document.createElement("span");
-    badge.className = "badge badge-intent-check";
-    badge.textContent = "Your Note (" + side + ":" + String(line) + ")";
-    header.appendChild(badge);
+    const meta = document.createElement("div");
+    meta.className = "ai-comment-meta";
+    const title = document.createElement("strong");
+    title.textContent = "Your Note (" + side + ":" + String(line) + ")";
+    meta.appendChild(title);
+    header.appendChild(meta);
     box.appendChild(header);
 
     if (startEditing) {
@@ -229,6 +499,7 @@ export const CLIENT_SCRIPT = `
         delete state.lineNotes[key];
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       const saveBtn = document.createElement("button");
@@ -250,6 +521,7 @@ export const CLIENT_SCRIPT = `
         }
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       actions.append(cancelBtn, deleteBtn, saveBtn);
@@ -282,6 +554,7 @@ export const CLIENT_SCRIPT = `
         delete state.lineNotes[key];
         saveState(state);
         renderUserNoteForRow(row, path, side, line, false);
+        updateFeedbackButtonCount();
       });
 
       actions.append(editBtn, delBtn);
@@ -315,93 +588,8 @@ export const CLIENT_SCRIPT = `
     }
   }
 
-  const fileDetailsList = Array.from(document.querySelectorAll("details.file-block[data-file-collapse-key]"));
-  const toggleAllFilesBtn = document.getElementById("toggle-all-files-btn");
-
-  function syncToggleAllButton() {
-    if (!toggleAllFilesBtn) return;
-    const anyOpen = fileDetailsList.some((d) => d.open);
-    toggleAllFilesBtn.textContent = anyOpen ? "Collapse All Files" : "Expand All Files";
-  }
-
-  for (const detailsEl of fileDetailsList) {
-    const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-    if (!collapseKey) continue;
-    detailsEl.open = !Boolean(state.collapsedFiles[collapseKey]);
-    detailsEl.addEventListener("toggle", () => {
-      const shouldBeCollapsed = !detailsEl.open;
-      if (Boolean(state.collapsedFiles[collapseKey]) !== shouldBeCollapsed) {
-        if (shouldBeCollapsed) {
-          state.collapsedFiles[collapseKey] = true;
-        } else {
-          delete state.collapsedFiles[collapseKey];
-        }
-        saveState(state);
-      }
-      syncToggleAllButton();
-    });
-  }
-  syncToggleAllButton();
-
-  if (toggleAllFilesBtn) {
-    toggleAllFilesBtn.addEventListener("click", () => {
-      const anyOpen = fileDetailsList.some((d) => d.open);
-      const nextOpen = !anyOpen;
-      for (const detailsEl of fileDetailsList) {
-        const collapseKey = detailsEl.getAttribute("data-file-collapse-key");
-        detailsEl.open = nextOpen;
-        if (collapseKey) {
-          if (nextOpen) {
-            delete state.collapsedFiles[collapseKey];
-          } else {
-            state.collapsedFiles[collapseKey] = true;
-          }
-        }
-      }
-      saveState(state);
-      syncToggleAllButton();
-    });
-  }
-
-  function ensureFileExpanded(el) {
-    const detailsEl = el.closest("details.file-block");
-    if (detailsEl && !detailsEl.open) {
-      detailsEl.open = true;
-    }
-  }
-
-  function flashRow(row) {
-    ensureFileExpanded(row);
-    row.scrollIntoView({ behavior: "smooth", block: "center" });
-    row.classList.add("flash-target");
-    setTimeout(() => row.classList.remove("flash-target"), 1600);
-  }
-
-  for (const link of document.querySelectorAll("[data-jump-path]")) {
-    link.addEventListener("click", (event) => {
-      const path = link.getAttribute("data-jump-path");
-      const side = link.getAttribute("data-jump-side");
-      const lineRaw = link.getAttribute("data-jump-line");
-      if (!path) return;
-      if (side && lineRaw) {
-        const rows = findLineRows(path, side, Number(lineRaw));
-        if (rows[0]) {
-          event.preventDefault();
-          flashRow(rows[0]);
-          return;
-        }
-      }
-      const fileEl = document.querySelector('[data-file-section="' + CSS.escape(path) + '"]');
-      if (fileEl) {
-        event.preventDefault();
-        ensureFileExpanded(fileEl);
-        fileEl.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    });
-  }
-
+  // Feedback Dialog
   const dialog = document.getElementById("feedback-dialog");
-  const openFeedbackBtn = document.getElementById("open-feedback-btn");
   const closeFeedbackBtn = document.getElementById("close-feedback-btn");
   const generalNoteEl = document.getElementById("general-note");
   const previewEl = document.getElementById("feedback-markdown");
@@ -409,27 +597,65 @@ export const CLIENT_SCRIPT = `
   const copyStatusEl = document.getElementById("copy-status");
   const resetStateBtn = document.getElementById("reset-state-btn");
 
+  function formatFirstAnchor(evidence) {
+    if (!Array.isArray(evidence) || evidence.length === 0) return "";
+    const first = evidence[0];
+    if (!first) return "";
+    return first.side && first.line
+      ? first.path + ":" + first.side + ":" + String(first.line)
+      : first.path;
+  }
+
   function buildFeedbackMarkdown() {
     const lines = [
-      "## Review Feedback: " + payload.repoName + " (" + payload.baseRef + " <- " + payload.headRef + ")",
-      "Packet Hash: \`" + payload.packetHash + "\`",
+      "## Review Feedback: " + packet.repoName + " (" + packet.baseRef + " <- " + packet.headRef + ")",
+      "Packet Hash: \`" + packet.packetHash + "\`",
       "",
     ];
 
+    const fixRisks = [];
+    const fixComments = [];
+    if (review) {
+      for (const risk of review.risks || []) {
+        if (state.riskTriage[risk.id] === "fix") {
+          const anchor = formatFirstAnchor(risk.evidence);
+          const anchorStr = anchor ? " \`" + anchor + "\`" : "";
+          fixRisks.push("- [" + risk.id + "] (" + risk.severity.toUpperCase() + ")" + anchorStr + " — " + risk.title + ": " + risk.detail);
+        }
+      }
+      for (const comment of review.comments || []) {
+        if (state.commentTriage[comment.id] === "fix") {
+          fixComments.push("- [" + comment.id + "] (" + comment.kind + ") \`" + comment.path + ":" + comment.side + ":" + String(comment.line) + "\`: " + comment.body);
+        }
+      }
+    }
+
+    if (fixRisks.length > 0 || fixComments.length > 0) {
+      lines.push("### Accepted Reviewer Findings (Fix)");
+      lines.push(...fixRisks, ...fixComments, "");
+    }
+
+    const judgmentByIntent = {};
+    if (review && Array.isArray(review.intentJudgments)) {
+      for (const j of review.intentJudgments) {
+        judgmentByIntent[j.intentId] = j;
+      }
+    }
+
     const flaggedIntents = [];
-    for (const intent of payload.intents) {
+    for (const intent of brief.intents) {
       const decision = state.intentDecisions[intent.id];
       const note = (state.intentNotes[intent.id] || "").trim();
-      if (decision === "needs-fix" || note.length > 0 || intent.status === "drift" || intent.status === "unverified") {
-        const tag = decision ? decision.toUpperCase() : intent.status.toUpperCase();
+      const reviewStatus = judgmentByIntent[intent.id] ? judgmentByIntent[intent.id].status : "pending";
+      if (decision === "needs-fix" || note.length > 0 || reviewStatus === "drift") {
+        const tag = decision ? decision.toUpperCase() : reviewStatus.toUpperCase();
         flaggedIntents.push("- [" + intent.id + "] (" + tag + ") " + intent.statement + (note ? " — Note: " + note : ""));
       }
     }
 
     if (flaggedIntents.length > 0) {
       lines.push("### Intent Checks");
-      lines.push(...flaggedIntents);
-      lines.push("");
+      lines.push(...flaggedIntents, "");
     }
 
     const noteEntries = Object.values(state.lineNotes).sort((a, b) => {
@@ -438,7 +664,7 @@ export const CLIENT_SCRIPT = `
     });
 
     if (noteEntries.length > 0) {
-      lines.push("### Line Notes");
+      lines.push("### Your Line Notes");
       for (const entry of noteEntries) {
         const snippet = entry.snippet ? " (\`" + entry.snippet.trim().slice(0, 80) + "\`)" : "";
         lines.push("- \`" + entry.path + ":" + entry.side + ":" + String(entry.line) + "\`" + snippet + ": " + entry.body);
@@ -449,11 +675,10 @@ export const CLIENT_SCRIPT = `
     const general = (state.generalNote || "").trim();
     if (general.length > 0) {
       lines.push("### General Note");
-      lines.push(general);
-      lines.push("");
+      lines.push(general, "");
     }
 
-    if (flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
+    if (fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
       lines.push("No issues or notes flagged. Changes look aligned with stated intent.");
     }
 
@@ -472,6 +697,7 @@ export const CLIENT_SCRIPT = `
       state.generalNote = generalNoteEl.value;
       saveState(state);
       refreshFeedbackPreview();
+      updateFeedbackButtonCount();
     });
   }
 
@@ -487,7 +713,6 @@ export const CLIENT_SCRIPT = `
     closeFeedbackBtn.addEventListener("click", () => dialog.close());
   }
 
-  // Light-dismiss fallback for browsers without closedby attribute
   if (dialog && !("closedBy" in HTMLDialogElement.prototype)) {
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
@@ -549,13 +774,18 @@ export const CLIENT_SCRIPT = `
   if (resetStateBtn) {
     resetStateBtn.addEventListener("click", () => {
       state = defaultState();
-      saveState(state);
+      memoryState = state;
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {
+        // ignore SecurityError under restricted file:// storage
       }
       window.location.reload();
     });
   }
+
+  setActiveTab(state.activeTab);
+  applyFilters();
+  updateFeedbackButtonCount();
 })();
 `;

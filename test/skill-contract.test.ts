@@ -14,16 +14,25 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import { z } from "zod";
+import { AuthorBriefSchema } from "../src/domain/brief-schema.js";
 import { parseDiffPacket } from "../src/domain/packet-schema.js";
 import { ReviewSchema } from "../src/domain/review-schema.js";
 
 const THIS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(THIS_DIR, "../..");
-const BUNDLE_PATH = resolve(
+const BRIEF_BUNDLE_PATH = resolve(
   REPO_ROOT,
   "skills/intent-diff/scripts/intent-diff.mjs",
 );
-const SKILL_MD_PATH = resolve(REPO_ROOT, "skills/intent-diff/SKILL.md");
+const REVIEW_BUNDLE_PATH = resolve(
+  REPO_ROOT,
+  "skills/intent-diff-review/scripts/intent-diff.mjs",
+);
+const BRIEF_SKILL_MD_PATH = resolve(REPO_ROOT, "skills/intent-diff/SKILL.md");
+const REVIEW_SKILL_MD_PATH = resolve(
+  REPO_ROOT,
+  "skills/intent-diff-review/SKILL.md",
+);
 const PLUGIN_JSON_PATH = resolve(REPO_ROOT, "plugin.json");
 const PACKAGE_JSON_PATH = resolve(REPO_ROOT, "package.json");
 
@@ -39,7 +48,7 @@ const PluginManifestSchema = z
   .strict();
 
 describe("skill and bundle contracts", () => {
-  it("keeps skills/intent-diff/scripts/intent-diff.mjs in sync with src/cli/main.ts", async () => {
+  it("keeps both skill bundles in sync with src/cli/main.ts", async () => {
     const buildResult = await esbuild.build({
       entryPoints: [resolve(REPO_ROOT, "src/cli/main.ts")],
       bundle: true,
@@ -51,12 +60,14 @@ describe("skill and bundle contracts", () => {
 
     const expectedBundle = buildResult.outputFiles[0]?.text;
     assert.ok(expectedBundle, "esbuild produced no output");
-    const committedBundle = readFileSync(BUNDLE_PATH, "utf8");
-    assert.equal(
-      committedBundle,
-      expectedBundle,
-      "Bundled CLI is stale; run: npm run bundle:skill",
-    );
+    for (const bundlePath of [BRIEF_BUNDLE_PATH, REVIEW_BUNDLE_PATH]) {
+      const committedBundle = readFileSync(bundlePath, "utf8");
+      assert.equal(
+        committedBundle,
+        expectedBundle,
+        `Bundled CLI at ${bundlePath} is stale; run: npm run bundle:skill`,
+      );
+    }
   });
 
   it("runs standalone outside the repository without node_modules", () => {
@@ -65,7 +76,7 @@ describe("skill and bundle contracts", () => {
     const repoDir = join(workRoot, "sample-repo");
 
     try {
-      copyFileSync(BUNDLE_PATH, standaloneCli);
+      copyFileSync(BRIEF_BUNDLE_PATH, standaloneCli);
       mkdirSync(repoDir, { recursive: true });
 
       const pkg = z
@@ -80,15 +91,18 @@ describe("skill and bundle contracts", () => {
       assert.equal(versionRes.status, 0, versionRes.stderr);
       assert.equal(versionRes.stdout.trim(), pkg.version);
 
-      const schemaRes = spawnSync(process.execPath, [standaloneCli, "schema"], {
-        cwd: workRoot,
-        encoding: "utf8",
-      });
-      assert.equal(schemaRes.status, 0, schemaRes.stderr);
-      const parsedSchema = z
-        .object({ type: z.literal("object") })
-        .safeParse(JSON.parse(schemaRes.stdout) as unknown);
-      assert.equal(parsedSchema.success, true);
+      for (const kind of ["brief", "review"]) {
+        const schemaRes = spawnSync(
+          process.execPath,
+          [standaloneCli, "schema", "--kind", kind],
+          { cwd: workRoot, encoding: "utf8" },
+        );
+        assert.equal(schemaRes.status, 0, schemaRes.stderr);
+        const parsedSchema = z
+          .object({ type: z.literal("object") })
+          .safeParse(JSON.parse(schemaRes.stdout) as unknown);
+        assert.equal(parsedSchema.success, true);
+      }
 
       const runGit = (args: readonly string[]): void => {
         execFileSync("git", args, { cwd: repoDir, stdio: "pipe" });
@@ -119,36 +133,79 @@ describe("skill and bundle contracts", () => {
     }
   });
 
-  it("keeps SKILL.md CLI references and review.json example aligned with ReviewSchema", () => {
-    const skillMd = readFileSync(SKILL_MD_PATH, "utf8");
+  it("keeps skills/intent-diff/SKILL.md aligned with CLI flags and AuthorBriefSchema", () => {
+    const skillMd = readFileSync(BRIEF_SKILL_MD_PATH, "utf8");
 
     for (const token of [
       "scripts/intent-diff.mjs",
       "extract",
-      "validate",
+      "--worksheet",
+      "validate-brief",
       "build",
-      "schema",
+      "schema --kind brief",
       "--base",
       "--working-tree",
       "--cwd",
       "--packet",
+      "--brief",
+      "--out",
+    ]) {
+      assert.ok(
+        skillMd.includes(token),
+        `intent-diff SKILL.md is missing expected reference: ${token}`,
+      );
+    }
+
+    const jsonMatch = /```json\s*\n([\s\S]*?)\n```/.exec(skillMd);
+    assert.ok(
+      jsonMatch?.[1],
+      "intent-diff SKILL.md must contain a fenced json example",
+    );
+    const exampleWithHash = jsonMatch[1].replace(
+      "<exact 64-hex packetHash from packet.json>",
+      "0".repeat(64),
+    );
+    const parsed = AuthorBriefSchema.safeParse(
+      JSON.parse(exampleWithHash) as unknown,
+    );
+    assert.equal(parsed.success, true);
+  });
+
+  it("keeps skills/intent-diff-review/SKILL.md aligned with CLI flags and ReviewSchema", () => {
+    const skillMd = readFileSync(REVIEW_SKILL_MD_PATH, "utf8");
+
+    for (const token of [
+      "scripts/intent-diff.mjs",
+      "unpack",
+      "validate-review",
+      "merge-review",
+      "schema --kind review",
+      "--html",
       "--review",
       "--out",
     ]) {
       assert.ok(
         skillMd.includes(token),
-        `SKILL.md is missing expected reference: ${token}`,
+        `intent-diff-review SKILL.md is missing expected reference: ${token}`,
       );
     }
 
     const jsonMatch = /```json\s*\n([\s\S]*?)\n```/.exec(skillMd);
-    assert.ok(jsonMatch?.[1], "SKILL.md must contain a fenced json example");
-    const exampleWithHash = jsonMatch[1].replace(
-      "<exact 64-hex packetHash from packet.json>",
-      "0".repeat(64),
+    assert.ok(
+      jsonMatch?.[1],
+      "intent-diff-review SKILL.md must contain a fenced json example",
     );
+    const exampleWithHashes = jsonMatch[1]
+      .replace(
+        "<exact 64-hex packetHash from unpacked context>",
+        "0".repeat(64),
+      )
+      .replace(
+        "<exact 64-hex briefHash from unpacked context>",
+        "1".repeat(64),
+      );
     const parsed = ReviewSchema.safeParse(
-      JSON.parse(exampleWithHash) as unknown,
+      JSON.parse(exampleWithHashes) as unknown,
     );
     assert.equal(parsed.success, true);
   });
