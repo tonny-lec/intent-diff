@@ -9,8 +9,16 @@
   "bin": {
     "intent-diff": "./dist/cli/main.js"
   },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "plugin.json"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/main.js",
+    "bundle:skill": "esbuild src/cli/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=skills/intent-diff/scripts/intent-diff.mjs && chmod +x skills/intent-diff/scripts/intent-diff.mjs",
+    "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome format --write .",
@@ -31,6 +39,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }
