@@ -51,7 +51,7 @@ Read `/tmp/intent-diff-worksheet.json` (and `/tmp/intent-diff-packet.json` for d
 1. **Summary (`summary`)**:
    - Write a concise `headline` and 1–3 sentence `overview` describing what changed and where to focus.
 2. **Stated Intents (`intents`)**:
-   - List each explicit user goal from the conversation (`I1`, `I2`, ...). If none were stated, derive conservatively from commit messages and note that in `authorSummary`.
+   - List each explicit user goal from the conversation (`I1`, `I2`, ...). If none were stated in the conversation, ask the user briefly for the intended goal(s) before drafting `brief.json`.
    - Include `authorSummary` (how the implementation addresses it) and `evidence` anchors (`{ path, side, line }` or `{ path }`).
 3. **Reading-Order Groups (`groups`) & Change Map (`relations`)**:
    - Assign **every** file in `worksheet.files` (all non-mechanical files, including 0-hunk mode/empty changes) to at least one group numbered strictly `1..N` (core behavior / highest complexity first, tests and docs after).
