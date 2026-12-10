@@ -130,6 +130,21 @@ describe("parseUnifiedDiff", () => {
       { kind: "add", oldLine: null, newLine: 2, content: "++" },
     ]);
   });
+
+  it("parses quoted git paths with spaces", () => {
+    const rawDiff = [
+      'diff --git "a/docs/my guide.md" "b/docs/my guide.md"',
+      '--- "a/docs/my guide.md"',
+      '+++ "b/docs/my guide.md"',
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+    ].join("\n");
+
+    const parsed = parseUnifiedDiff(rawDiff);
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0]?.path, "docs/my guide.md");
+  });
 });
 
 describe("buildDiffPacket", () => {
@@ -182,15 +197,15 @@ describe("buildDiffPacket", () => {
     assert.equal(packetA.stats.additions, 3);
     assert.equal(packetA.stats.deletions, 2);
 
-    assert.equal(packetA.files[0]?.path, "package-lock.json");
+    assert.equal(packetA.files[0]?.path, "README.md");
     assert.equal(packetA.files[0]?.fileId, "F1");
-    assert.equal(packetA.files[0]?.contentOmitted, true);
-    assert.equal(packetA.files[0]?.hunks.length, 0);
-    assert.equal(packetA.files[0]?.additions, 2);
+    assert.equal(packetA.files[0]?.contentOmitted, false);
+    assert.equal(packetA.files[0]?.hunks[0]?.hunkId, "H1");
 
-    assert.equal(packetA.files[1]?.path, "README.md");
+    assert.equal(packetA.files[1]?.path, "package-lock.json");
     assert.equal(packetA.files[1]?.fileId, "F2");
-    assert.equal(packetA.files[1]?.contentOmitted, false);
-    assert.equal(packetA.files[1]?.hunks[0]?.hunkId, "H1");
+    assert.equal(packetA.files[1]?.contentOmitted, true);
+    assert.equal(packetA.files[1]?.hunks.length, 0);
+    assert.equal(packetA.files[1]?.additions, 2);
   });
 });

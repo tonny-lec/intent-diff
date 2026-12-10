@@ -297,7 +297,7 @@ export function parseUnifiedDiff(rawDiff: string): readonly ParsedFileDiff[] {
 /** Builds a deterministic, content-hashed DiffPacket from raw git diff and metadata. */
 export function buildDiffPacket(input: BuildDiffPacketInput): DiffPacket {
   const parsedFiles = [...parseUnifiedDiff(input.rawDiff)].sort((a, b) =>
-    a.path.localeCompare(b.path),
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   );
 
   let codeFiles = 0;

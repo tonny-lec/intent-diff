@@ -314,6 +314,52 @@ describe("e2e CLI pipeline", () => {
       );
       assert.equal(wtPacket.includeWorkingTree, true);
       assert.notEqual(wtPacket.packetHash, packet.packetHash);
+
+      // CLI error paths and schema subcommand
+      const schemaRes = runCli(["schema"]);
+      assert.equal(schemaRes.status, 0);
+      const schemaJson = JSON.parse(schemaRes.stdout) as { type?: string };
+      assert.equal(schemaJson.type, "object");
+
+      const badPacketPath = join(artifactsDir, "bad-packet.json");
+      writeFileSync(badPacketPath, JSON.stringify({ invalid: true }), "utf8");
+      const badPacketRes = runCli([
+        "validate",
+        "--packet",
+        badPacketPath,
+        "--review",
+        validReviewPath,
+      ]);
+      assert.equal(badPacketRes.status, 1);
+      assert.ok(badPacketRes.stderr.includes("Invalid DiffPacket"));
+
+      const missingFlagRes = runCli(["validate", "--packet", packetPath]);
+      assert.equal(missingFlagRes.status, 1);
+
+      const unknownCmdRes = runCli(["unknown-cmd"]);
+      assert.equal(unknownCmdRes.status, 1);
+
+      const nonGitRes = runCli(["extract", "--cwd", artifactsDir]);
+      assert.equal(nonGitRes.status, 1);
+      assert.ok(nonGitRes.stderr.includes("Not a Git repository"));
+
+      const missingDirRes = runCli([
+        "extract",
+        "--cwd",
+        join(workRoot, "does-not-exist"),
+      ]);
+      assert.equal(missingDirRes.status, 1);
+      assert.ok(missingDirRes.stderr.includes("does not exist"));
+
+      const badBaseRes = runCli([
+        "extract",
+        "--cwd",
+        repoDir,
+        "--base",
+        "nonexistent-branch",
+      ]);
+      assert.equal(badBaseRes.status, 1);
+      assert.ok(badBaseRes.stderr.includes("could not be resolved"));
     } finally {
       rmSync(workRoot, { recursive: true, force: true });
     }

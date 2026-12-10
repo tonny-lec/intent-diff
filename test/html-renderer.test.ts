@@ -158,5 +158,102 @@ describe("renderHtmlReport", () => {
       false,
     );
     assert.ok(html.includes("package-lock.json"));
+
+    // 7. Context line includes old-side anchor ID
+    assert.ok(html.includes('id="line-F3-old-1"'));
+  });
+
+  it("renders old-side multiline comments, empty groups notice, and unique file IDs when split across groups", () => {
+    const packet = buildDiffPacket({
+      rawDiff: [
+        "diff --git a/src/mod.ts b/src/mod.ts",
+        "--- a/src/mod.ts",
+        "+++ b/src/mod.ts",
+        "@@ -1,2 +1,2 @@",
+        "-const a = 1;",
+        "+const a = 2;",
+        " export { a };",
+        "@@ -10,2 +10,2 @@",
+        "-const b = 1;",
+        "+const b = 2;",
+        " export { b };",
+      ].join("\n"),
+      repoName: "intent-diff",
+      baseRef: "main",
+      baseCommit: "111",
+      mergeBaseCommit: "111",
+      headRef: "feat/split",
+      headCommit: "222",
+      includeWorkingTree: false,
+      generatedAt: "2026-12-10T00:00:00.000Z",
+    });
+
+    const splitHtml = renderHtmlReport(packet, {
+      schemaVersion: "1.0",
+      packetHash: packet.packetHash,
+      summary: { headline: "Split", overview: "Split hunks", verdict: "ready" },
+      intents: [
+        {
+          id: "I1",
+          statement: "Update constants",
+          status: "aligned",
+          rationale: "Updated a and b",
+          evidence: [{ path: "src/mod.ts", side: "old", line: 1 }],
+        },
+      ],
+      risks: [],
+      groups: [
+        {
+          id: "G1",
+          order: 1,
+          title: "Part A",
+          summary: "H1",
+          risk: "low",
+          files: [{ path: "src/mod.ts", hunkIds: ["H1"] }],
+        },
+        {
+          id: "G2",
+          order: 2,
+          title: "Part B",
+          summary: "H2",
+          risk: "low",
+          files: [{ path: "src/mod.ts", hunkIds: ["H2"] }],
+        },
+      ],
+      comments: [
+        {
+          id: "C1",
+          path: "src/mod.ts",
+          side: "old",
+          line: 1,
+          endLine: 2,
+          kind: "note",
+          body: "Old range note",
+        },
+      ],
+    });
+
+    assert.equal(splitHtml.match(/id="file-F1"/g)?.length, 1);
+    assert.ok(splitHtml.includes("old:L1–L2"));
+    assert.ok(splitHtml.includes("Old range note"));
+
+    const emptyGroupsHtml = renderHtmlReport(packet, {
+      schemaVersion: "1.0",
+      packetHash: packet.packetHash,
+      summary: { headline: "Empty", overview: "No groups", verdict: "ready" },
+      intents: [
+        {
+          id: "I1",
+          statement: "No-op",
+          status: "unverified",
+          rationale: "Empty",
+          evidence: [],
+        },
+      ],
+      risks: [],
+      groups: [],
+      comments: [],
+    });
+    assert.ok(emptyGroupsHtml.includes("No non-mechanical changes to review."));
   });
 });

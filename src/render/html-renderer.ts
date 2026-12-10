@@ -137,10 +137,14 @@ function renderDiffLineRow(
     line.oldLine !== null ? ` data-old-line="${line.oldLine}"` : "";
   const newAttr =
     line.newLine !== null ? ` data-new-line="${line.newLine}"` : "";
+  const contextOldId =
+    line.kind === "context"
+      ? ` id="${escapeHtml(`line-${file.fileId}-old-${line.oldLine}`)}"`
+      : "";
 
   const row = `<tr id="${escapeHtml(rowId)}" class="diff-row kind-${line.kind}" data-file-id="${escapeHtml(file.fileId)}" data-file-path="${escapeHtml(file.path)}"${oldAttr}${newAttr} data-line-text="${escapeHtml(line.content)}">
   <td class="diff-act"><button type="button" class="line-note-trigger" title="Add line note" aria-label="Add note on line ${primaryNum}">+</button></td>
-  <td class="diff-num">${line.oldLine !== null ? line.oldLine : ""}</td>
+  <td${contextOldId} class="diff-num">${line.oldLine !== null ? line.oldLine : ""}</td>
   <td class="diff-num">${line.newLine !== null ? line.newLine : ""}</td>
   <td class="diff-code">${escapeHtml(prefix + line.content)}</td>
 </tr>`;
@@ -184,6 +188,7 @@ function renderGroupFile(
   hunkIds: readonly string[] | undefined,
   note: string | undefined,
   commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  seenFileIds: Set<string>,
 ): string {
   const pathLabel =
     file.oldPath !== null ? `${file.oldPath} → ${file.path}` : file.path;
@@ -202,7 +207,12 @@ function renderGroupFile(
       ? `<div class="file-note">${escapeHtml(note)}</div>`
       : "";
 
-  return `<div id="file-${escapeHtml(file.fileId)}" class="file-block" data-file-section="${escapeHtml(file.path)}">
+  const fileIdAttr = seenFileIds.has(file.fileId)
+    ? ""
+    : `id="file-${escapeHtml(file.fileId)}" `;
+  seenFileIds.add(file.fileId);
+
+  return `<div ${fileIdAttr}class="file-block" data-file-section="${escapeHtml(file.path)}">
   <div class="file-header">
     <div>
       <strong>${escapeHtml(pathLabel)}</strong>
@@ -223,6 +233,7 @@ function renderTopicGroup(
   group: TopicGroup,
   fileByPath: ReadonlyMap<string, FileDiff>,
   commentMap: ReadonlyMap<string, readonly LineComment[]>,
+  seenFileIds: Set<string>,
 ): string {
   const filesHtml = group.files
     .map((ref) => {
@@ -230,7 +241,13 @@ function renderTopicGroup(
       if (file === undefined) {
         return "";
       }
-      return renderGroupFile(file, ref.hunkIds, ref.note, commentMap);
+      return renderGroupFile(
+        file,
+        ref.hunkIds,
+        ref.note,
+        commentMap,
+        seenFileIds,
+      );
     })
     .join("\n");
 
@@ -328,10 +345,11 @@ export function renderHtmlReport(
 </section>`
       : "";
 
+  const seenFileIds = new Set<string>();
   const groupsHtml =
     sortedGroups.length > 0
       ? sortedGroups
-          .map((g) => renderTopicGroup(g, fileByPath, commentMap))
+          .map((g) => renderTopicGroup(g, fileByPath, commentMap, seenFileIds))
           .join("\n")
       : `<section class="card"><div class="card-body"><div class="empty-note">No non-mechanical changes to review.</div></div></section>`;
 

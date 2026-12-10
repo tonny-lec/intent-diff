@@ -253,4 +253,138 @@ describe("validateReview", () => {
       ),
     );
   });
+
+  it("rejects partial EvidenceAnchor, omitted-file EvidenceAnchor line, endLine < line, and out-of-range endLine", () => {
+    const packet = createSamplePacket();
+    const base = createValidReview(packet);
+
+    const badSchemaResult = validateReview(packet, {
+      ...base,
+      intents: [
+        {
+          id: "I1",
+          statement: "Missing line",
+          status: "aligned",
+          rationale: "Test",
+          evidence: [{ path: "src/auth.ts", side: "new" }],
+        },
+      ],
+      comments: [
+        {
+          id: "C1",
+          path: "src/auth.ts",
+          side: "new",
+          line: 3,
+          endLine: 2,
+          kind: "note",
+          body: "Invalid range",
+        },
+      ],
+    });
+    assert.equal(badSchemaResult.ok, false);
+    assert.ok(badSchemaResult.issues.some((i) => i.code === "SCHEMA_ERROR"));
+
+    const badAnchorResult = validateReview(packet, {
+      ...base,
+      risks: [
+        {
+          id: "R1",
+          severity: "medium",
+          title: "Omitted evidence line",
+          detail: "Targets lockfile line",
+          evidence: [{ path: "package-lock.json", side: "new", line: 1 }],
+        },
+      ],
+      comments: [
+        {
+          id: "C1",
+          path: "src/auth.ts",
+          side: "new",
+          line: 2,
+          endLine: 500,
+          kind: "note",
+          body: "Out of range endLine",
+        },
+      ],
+    });
+    assert.equal(badAnchorResult.ok, false);
+    assert.equal(
+      badAnchorResult.issues.filter((i) => i.code === "INVALID_LINE_ANCHOR")
+        .length,
+      2,
+    );
+  });
+
+  it("requires 0-hunk non-mechanical files (e.g. mode-only) to be assigned to a group", () => {
+    const packet = buildDiffPacket({
+      rawDiff: [
+        "diff --git a/scripts/run.sh b/scripts/run.sh",
+        "old mode 100644",
+        "new mode 100755",
+      ].join("\n"),
+      repoName: "sample-repo",
+      baseRef: "main",
+      baseCommit: "111",
+      mergeBaseCommit: "111",
+      headRef: "feat/chmod",
+      headCommit: "222",
+      includeWorkingTree: false,
+    });
+
+    const missingResult = validateReview(packet, {
+      schemaVersion: "1.0",
+      packetHash: packet.packetHash,
+      summary: {
+        headline: "Chmod",
+        overview: "Make executable",
+        verdict: "ready",
+      },
+      intents: [
+        {
+          id: "I1",
+          statement: "Mark script executable",
+          status: "aligned",
+          rationale: "Mode updated",
+          evidence: [{ path: "scripts/run.sh" }],
+        },
+      ],
+      risks: [],
+      groups: [],
+      comments: [],
+    });
+    assert.equal(missingResult.ok, false);
+    assert.ok(missingResult.issues.some((i) => i.code === "UNCOVERED_FILE"));
+
+    const coveredResult = validateReview(packet, {
+      schemaVersion: "1.0",
+      packetHash: packet.packetHash,
+      summary: {
+        headline: "Chmod",
+        overview: "Make executable",
+        verdict: "ready",
+      },
+      intents: [
+        {
+          id: "I1",
+          statement: "Mark script executable",
+          status: "aligned",
+          rationale: "Mode updated",
+          evidence: [{ path: "scripts/run.sh" }],
+        },
+      ],
+      risks: [],
+      groups: [
+        {
+          id: "G1",
+          order: 1,
+          title: "Executable bit",
+          summary: "Mode update",
+          risk: "low",
+          files: [{ path: "scripts/run.sh" }],
+        },
+      ],
+      comments: [],
+    });
+    assert.equal(coveredResult.ok, true);
+  });
 });

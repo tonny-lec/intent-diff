@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { buildDiffPacket } from "../domain/diff-parser.js";
 import type { DiffPacket } from "../domain/diff-types.js";
@@ -17,6 +18,7 @@ export interface ExtractFromGitOptions {
 }
 
 const MAX_DIFF_BUFFER_BYTES = 50 * 1024 * 1024;
+const GIT_TIMEOUT_MS = 30_000;
 
 function runGit(cwd: string, args: readonly string[]): string {
   try {
@@ -24,9 +26,15 @@ function runGit(cwd: string, args: readonly string[]): string {
       cwd,
       encoding: "utf8",
       maxBuffer: MAX_DIFF_BUFFER_BYTES,
+      timeout: GIT_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (err: unknown) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+      throw new GitError(
+        "Failed to execute git: binary not found or working directory missing.",
+      );
+    }
     const stderr =
       err instanceof Error && "stderr" in err ? String(err.stderr).trim() : "";
     const msg = err instanceof Error ? err.message : String(err);
@@ -82,6 +90,10 @@ function detectBaseRef(cwd: string): { ref: string; commit: string } {
 export function extractDiffPacketFromGit(
   options: ExtractFromGitOptions,
 ): DiffPacket {
+  if (!existsSync(options.cwd)) {
+    throw new GitError(`Directory does not exist: ${options.cwd}`);
+  }
+
   const topLevel = tryRunGit(options.cwd, ["rev-parse", "--show-toplevel"]);
   if (topLevel === null) {
     throw new GitError(`Not a Git repository: ${options.cwd}`);
