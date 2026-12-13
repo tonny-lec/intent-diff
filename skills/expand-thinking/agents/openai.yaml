@@ -1,0 +1,4 @@
+interface:
+  display_name: "Expand Thinking"
+  short_description: "未知の概念や異分野の視点から、次に自分で使える問いとプロンプトを作る"
+  default_prompt: "$expand-thinking 今の悩みを新しい視点で掘り下げ、本筋に戻るときにその視点を使ったプロンプト例も見せてください。"
