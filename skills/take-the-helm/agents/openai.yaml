@@ -1,0 +1,6 @@
+interface:
+  display_name: "Take the Helm"
+  short_description: "本来の目的と実装を照らし、削れる作り込みと残すべき機能を見極める"
+  default_prompt: "$take-the-helm 本来の目的から外れた作り込みを調べ、削れる部分と残す理由を整理してください。"
+policy:
+  allow_implicit_invocation: false

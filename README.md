@@ -40,6 +40,20 @@ git clone https://github.com/tonny-lec/intent-diff.git ~/.gemini/config/plugins/
 npm install -g github:tonny-lec/intent-diff
 ```
 
+## Take the Helm
+
+Use `$take-the-helm` to compare your original goal with the implementation. The first pass is read-only. It identifies what can be simplified, what would break, and what needs a decision. Approve individual changes before editing.
+
+The [standalone skill](skills/take-the-helm/SKILL.md) includes its [decision criteria](skills/take-the-helm/references/overengineering.md) and [evaluation scenarios](skills/take-the-helm/evals/scenarios.md). Edit it here. To maintain copies in other Git checkouts, register each existing skills directory once in this checkout. The sync script uses Python 3 and Git.
+
+```sh
+git config --local --add sharedSkills.directory /absolute/path/to/skills
+./scripts/sync-shared-skills.sh --check
+./scripts/sync-shared-skills.sh
+```
+
+`--check` exits with status 1 on drift. Review local edits in each destination before syncing. The script copies the skill without staging, committing, or installing plugins.
+
 ## CLI Commands
 
 1. **Extract a deterministic diff packet & Author Brief worksheet**:
