@@ -163,6 +163,63 @@ function buildTestFixtures() {
 }
 
 describe("renderHtmlReport", () => {
+  it("copies the current path from the diff header and file list without navigating", async () => {
+    const { packet, brief, briefHash } = buildTestFixtures();
+    const file = packet.files.find((f) => f.path === "src/app.ts");
+    assert.ok(file);
+    Object.assign(file, { oldPath: "src/previous.ts", status: "renamed" });
+    const copied: string[] = [];
+    const dom = await runClientScriptOnHtml(
+      renderHtmlReport(packet, brief, briefHash),
+      {
+        writeText: async (text) => {
+          copied.push(text);
+        },
+      },
+    );
+    const details = dom.querySelector(
+      'details[data-file-section="src/app.ts"]',
+    );
+    const row = dom.querySelector(
+      '.changed-file-link[data-jump-path="src/app.ts"]',
+    )?.parentElement;
+    assert.ok(details && row);
+    details.open = false;
+    for (const parent of [details, row]) {
+      const button = parent.querySelector(".copy-file-path");
+      assert.ok(button);
+      let prevented = false;
+      button.dispatchEvent({
+        type: "click",
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      assert.ok(prevented);
+      assert.equal(details.open, false);
+    }
+    assert.deepEqual(copied, ["src/app.ts", "src/app.ts"]);
+  });
+
+  it("reports a failed path copy when both clipboard methods are unavailable", async () => {
+    const { packet, brief, briefHash } = buildTestFixtures();
+    const dom = await runClientScriptOnHtml(
+      renderHtmlReport(packet, brief, briefHash),
+      {
+        writeText: async () => {
+          throw new Error("Clipboard access denied");
+        },
+      },
+    );
+    const button = dom.querySelector(".copy-file-path");
+    assert.ok(button);
+    const fieldsBefore = dom.querySelectorAll("textarea").length;
+    button.click();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(button.title, "Copy failed");
+    assert.equal(dom.querySelectorAll("textarea").length, fieldsBefore);
+  });
+
   it("renders pre-review Brief HTML cleanly without prototype chrome, external requests, or XSS", () => {
     const { xssPayload, packet, brief, briefHash } = buildTestFixtures();
     const html = renderHtmlReport(packet, brief, briefHash);
@@ -1236,7 +1293,10 @@ function parseHtmlToMockDom(html: string): {
   return { root, byId };
 }
 
-async function runClientScriptOnHtml(html: string) {
+async function runClientScriptOnHtml(
+  html: string,
+  clipboard?: { writeText(text: string): Promise<void> },
+) {
   const { root, byId } = parseHtmlToMockDom(html);
   const docListeners = new Map<string, Array<(e: MockEvent) => void>>();
 
@@ -1291,7 +1351,7 @@ async function runClientScriptOnHtml(html: string) {
     CSS: { escape: (s: string) => s },
     Element: MockElement,
     HTMLDialogElement: { prototype: {} },
-    navigator: {},
+    navigator: { clipboard },
     atob,
     Blob,
     DecompressionStream,

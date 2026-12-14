@@ -22478,6 +22478,8 @@ var CLIENT_SCRIPT = `
   const fileRecordMap = new Map();
   for (const detailsEl of fileDetailsList) {
     const path = detailsEl.getAttribute("data-file-section");
+    const headerPath = detailsEl.querySelector(".file-header-path");
+    if (path && headerPath) headerPath.appendChild(createPathCopyButton(path));
     const groupId = detailsEl.getAttribute("data-group-id") || "";
     const hunkIdsRaw = detailsEl.getAttribute("data-hunk-ids");
     const mountEl = detailsEl.querySelector(".file-diff-mount");
@@ -22657,6 +22659,34 @@ var CLIENT_SCRIPT = `
   let activeBriefStatus = "all";
   let activeBriefFilesView = "path";
   let briefPathLimit = BRIEF_FILES_PAGE_SIZE;
+  function createPathCopyButton(path) {
+    const button = el("button", "copy-file-path");
+    button.type = "button";
+    button.title = "Copy file path";
+    button.setAttribute("aria-label", "Copy file path: " + path);
+    button.setAttribute("aria-live", "polite");
+    let timer;
+    button.addEventListener("click", async (event) => {
+      event.preventDefault();
+      const ok = await copyText(path);
+      clearTimeout(timer);
+      button.title = ok ? "Copied!" : "Copy failed";
+      button.textContent = ok ? "\u2713" : "!";
+      button.setAttribute("aria-label", button.title);
+      timer = setTimeout(() => {
+        button.textContent = "";
+        button.title = "Copy file path";
+        button.setAttribute("aria-label", "Copy file path: " + path);
+      }, 2000);
+    });
+    return button;
+  }
+
+  for (const link of document.querySelectorAll(".changed-file-link")) {
+    const path = link.getAttribute("data-jump-path") || link.getAttribute("data-jump-mechanical");
+    if (path) link.parentElement.appendChild(createPathCopyButton(path));
+  }
+
   const briefFilesSection = document.getElementById("sec-files");
   const briefFilesEmpty = document.getElementById("brief-files-empty");
   const isBriefLazy = Boolean(briefFilesSection && briefFilesSection.getAttribute("data-brief-files-lazy") === "true");
@@ -22709,7 +22739,7 @@ var CLIENT_SCRIPT = `
     }
 
     btn.append(main, createFileStatsEl(file));
-    row.appendChild(btn);
+    row.append(btn, createPathCopyButton(file.path));
 
     if (opts.notes && opts.notes.length > 0) {
       row.appendChild(el("div", "changed-file-note", opts.notes.join(" / ")));
@@ -23646,11 +23676,23 @@ var CLIENT_SCRIPT = `
     field.select();
     try {
       return document.execCommand("copy");
+    } catch {
+      return false;
     } finally {
       field.remove();
       if (previousFocus && typeof previousFocus.focus === "function") {
         previousFocus.focus({ preventScroll: true });
       }
+    }
+  }
+
+  async function copyText(text) {
+    if (!navigator.clipboard?.writeText) return legacyCopy(text);
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return legacyCopy(text);
     }
   }
 
@@ -23660,17 +23702,7 @@ var CLIENT_SCRIPT = `
     copyBtn.addEventListener("click", async () => {
       const text = previewEl.value;
       if (!text) return;
-      let ok = false;
-      try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          await navigator.clipboard.writeText(text);
-          ok = true;
-        } else {
-          ok = legacyCopy(text);
-        }
-      } catch {
-        ok = legacyCopy(text);
-      }
+      const ok = await copyText(text);
       clearTimeout(copyTimer);
       let msg = ok ? "Copied Markdown feedback" : "Copy failed \u2014 select from preview box";
       if (msg === lastStatusMsg) msg += "\\u00A0";
@@ -25087,6 +25119,47 @@ details.file-block[open] > summary.file-header {
   gap: 8px;
 }
 
+.file-header-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.copy-file-path {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: bold 15px var(--mono);
+}
+
+.copy-file-path:hover,
+.copy-file-path:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.copy-file-path:empty::before,
+.copy-file-path:empty::after {
+  content: "";
+  position: absolute;
+  inset: 5px 9px 9px 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.copy-file-path:empty::after {
+  inset: 9px 5px 5px 9px;
+  background: var(--surface-subtle);
+}
+
 .file-chevron {
   color: var(--text-muted);
   transition: transform 0.12s ease;
@@ -25555,6 +25628,9 @@ dialog::backdrop {
 }
 
 .changed-file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   border-top: 1px solid var(--border);
 }
 
@@ -25620,7 +25696,14 @@ dialog::backdrop {
   color: var(--text-muted);
 }
 
+.changed-file-row > .copy-file-path {
+  grid-column: 2;
+  grid-row: 1;
+  margin-right: 8px;
+}
+
 .changed-file-note {
+  grid-column: 1 / -1;
   padding: 0 12px 7px 37px;
   font-size: 12px;
   color: var(--text-muted);
@@ -26230,7 +26313,7 @@ function renderGroupFile(groupId, file2, hunkIds, note, annotationsByPath, comme
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       ${renderStatusBadge(file2.status)}
-      <strong>${escapeHtml(pathLabel)}</strong>
+      <span class="file-header-path"><strong>${escapeHtml(pathLabel)}</strong></span>
       <span class="muted">${escapeHtml(file2.status)}</span>
       ${headerBadges}
     </div>

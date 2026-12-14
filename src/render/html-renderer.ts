@@ -227,7 +227,7 @@ function renderGroupFile(
     <div class="file-header-main">
       <span class="file-chevron" aria-hidden="true"></span>
       ${renderStatusBadge(file.status)}
-      <strong>${escapeHtml(pathLabel)}</strong>
+      <span class="file-header-path"><strong>${escapeHtml(pathLabel)}</strong></span>
       <span class="muted">${escapeHtml(file.status)}</span>
       ${headerBadges}
     </div>

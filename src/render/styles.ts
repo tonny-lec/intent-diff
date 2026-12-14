@@ -887,6 +887,47 @@ details.file-block[open] > summary.file-header {
   gap: 8px;
 }
 
+.file-header-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.copy-file-path {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: bold 15px var(--mono);
+}
+
+.copy-file-path:hover,
+.copy-file-path:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.copy-file-path:empty::before,
+.copy-file-path:empty::after {
+  content: "";
+  position: absolute;
+  inset: 5px 9px 9px 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.copy-file-path:empty::after {
+  inset: 9px 5px 5px 9px;
+  background: var(--surface-subtle);
+}
+
 .file-chevron {
   color: var(--text-muted);
   transition: transform 0.12s ease;
@@ -1355,6 +1396,9 @@ dialog::backdrop {
 }
 
 .changed-file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   border-top: 1px solid var(--border);
 }
 
@@ -1420,7 +1464,14 @@ dialog::backdrop {
   color: var(--text-muted);
 }
 
+.changed-file-row > .copy-file-path {
+  grid-column: 2;
+  grid-row: 1;
+  margin-right: 8px;
+}
+
 .changed-file-note {
+  grid-column: 1 / -1;
   padding: 0 12px 7px 37px;
   font-size: 12px;
   color: var(--text-muted);
