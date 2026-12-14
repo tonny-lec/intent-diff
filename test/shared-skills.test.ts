@@ -32,7 +32,7 @@ test("shared skills detect drift and preflight every checkout before writing", (
   const second = join(dir, "second");
   for (const target of [first, second]) {
     mkdirSync(join(target, "skills"), { recursive: true });
-    git(target, "init", "-q");
+    git(target, "init", "-q", "-b", "fixture");
     git(
       dir,
       "config",
@@ -57,6 +57,23 @@ test("shared skills detect drift and preflight every checkout before writing", (
   assert(!existsSync(join(first, folder)));
   renameSync(backup, join(first, folder));
   writeFileSync(join(second, filename), original);
+  git(second, "add", "--", folder);
+  git(
+    second,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.invalid",
+    "commit",
+    "-qm",
+    "Install skill",
+  );
+  renameSync(join(second, folder), backup);
+  assert.equal(sync("--check"), 1);
+  assert.equal(sync(), 2);
+  assert(!existsSync(join(second, folder)));
+  renameSync(backup, join(second, folder));
+  assert.equal(sync("--check"), 0);
   symlinkSync(join(dir, filename), join(second, folder, "extra"));
   assert.equal(sync(), 2);
   assert.equal(readFileSync(join(first, filename), "utf8"), original);

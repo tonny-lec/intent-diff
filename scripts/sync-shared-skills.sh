@@ -53,10 +53,12 @@ for value in config.stdout.rstrip("\0").split("\0"):
     changes = [f for f in files if actual.get(f) != expected[f]]
     if changes:
         print(f"drift: {dest}: {', '.join(changes)}")
-        if not args.check and dest.exists():
+        if not args.check:
+            # A missing directory can be a local deletion of a tracked skill.
+            paths = [f"{name}/{f}" for f in changes] if dest.exists() else [name]
             dirty = subprocess.check_output(
                 ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all", "--ignored",
-                 "--", *[f"{name}/{f}" for f in changes]], timeout=10)
+                 "--", *paths], timeout=10)
             if dirty:
                 parser.error(f"review local changes first: {dest}")
         pending.append((dest, changes))
