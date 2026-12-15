@@ -77,6 +77,10 @@ export const ReviewSchema = z.object({
   schemaVersion: z.literal("2.0"),
   packetHash: z.string().regex(/^[0-9a-f]{64}$/),
   briefHash: z.string().regex(/^[0-9a-f]{64}$/),
+  verificationHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   verdict: VerdictSchema,
   overview: NonEmptyString,
   intentJudgments: z.array(IntentJudgmentSchema).min(1),

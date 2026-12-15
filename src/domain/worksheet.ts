@@ -1,3 +1,5 @@
+import { reviewScope } from "../verification/observations.js";
+import type { Plan, Verification } from "../verification/schema.js";
 import type { AuthorBriefDocument } from "./brief-schema.js";
 import type { DiffPacket, FileDiff } from "./diff-types.js";
 import {
@@ -24,11 +26,13 @@ export interface BriefWorksheet {
   readonly packetHash: string;
   readonly checklist: readonly string[];
   readonly files: readonly BriefWorksheetFileEntry[];
+  readonly acceptance?: Plan["acceptance"];
   readonly omittedMechanicalFiles: readonly string[];
   readonly skeleton: Record<string, unknown>;
 }
 
 export interface ReviewWorksheet {
+  readonly executionScope?: ReturnType<typeof reviewScope>;
   readonly schemaVersion: "2.0";
   readonly packetHash: string;
   readonly briefHash: string;
@@ -109,7 +113,10 @@ export function formatLineRanges(lines: ReadonlySet<number>): string {
 }
 
 /** Generates a deterministic Author Brief worksheet and JSON skeleton from a DiffPacket. */
-export function generateBriefWorksheet(packet: DiffPacket): BriefWorksheet {
+export function generateBriefWorksheet(
+  packet: DiffPacket,
+  acceptance?: Plan["acceptance"],
+): BriefWorksheet {
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
   const omittedMechanicalFiles = packet.files
     .filter((f) => !isNonMechanicalFile(f))
@@ -162,6 +169,7 @@ export function generateBriefWorksheet(packet: DiffPacket): BriefWorksheet {
       "Use exact line numbers from validOldLines / validNewLines when anchoring annotations or evidence.",
     ],
     files,
+    ...(acceptance ? { acceptance } : {}),
     omittedMechanicalFiles,
     skeleton: {
       schemaVersion: "2.0",
@@ -199,6 +207,8 @@ export function generateReviewWorksheet(
   packet: DiffPacket,
   brief: AuthorBriefDocument,
   briefHash: string,
+  verificationHash?: string,
+  verification?: Verification,
 ): ReviewWorksheet {
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
 
@@ -218,7 +228,13 @@ export function generateReviewWorksheet(
     schemaVersion: "2.0",
     packetHash: packet.packetHash,
     briefHash,
+    ...(verification ? { executionScope: reviewScope(verification) } : {}),
     checklist: [
+      ...(verificationHash
+        ? [
+            "Check each AC source, expected vs observed facts, prior failures, unavailable evidence and limitations. Never run attachments.",
+          ]
+        : []),
       "Evaluate all 6 fixed rubric aspects independently against the actual diff (and read-only nearby files if repo is present).",
       "Cross-check every author annotation, decision, and verification claim against the actual code (author-claim-consistency).",
       "Judge every stated intent in intentJudgments (aligned | partial | drift | unverified) and assign risk severity to every group in groupRisks.",
@@ -250,6 +266,7 @@ export function generateReviewWorksheet(
       schemaVersion: "2.0",
       packetHash: packet.packetHash,
       briefHash,
+      ...(verificationHash ? { verificationHash } : {}),
       verdict: "ready",
       overview: "<1-3 sentences summarizing independent review findings>",
       intentJudgments: brief.intents.map((i) => ({

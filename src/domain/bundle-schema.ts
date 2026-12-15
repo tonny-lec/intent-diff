@@ -1,19 +1,39 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
-import { AuthorBriefSchema, computeBriefHash } from "./brief-schema.js";
+import { validateVerification } from "../verification/plan.js";
+import { Hash, VerificationSchema } from "../verification/schema.js";
+import {
+  AuthorBriefSchema,
+  computeBriefHash,
+  hashDocument,
+} from "./brief-schema.js";
 import { DiffPacketSchema } from "./packet-schema.js";
 import { ReviewSchema } from "./review-schema.js";
 
 export const BUNDLE_GZIP_THRESHOLD_BYTES = 256 * 1024;
 export const MAX_DECOMPRESSED_BUNDLE_BYTES = 256 * 1024 * 1024;
 
-export const HtmlBundleSchema = z.object({
-  schemaVersion: z.literal("2.0"),
+const common = {
   packet: DiffPacketSchema,
   brief: AuthorBriefSchema,
   briefHash: z.string().regex(/^[0-9a-f]{64}$/),
   review: ReviewSchema.optional(),
+};
+const PreviousReviewSchema = z.strictObject({
+  review: ReviewSchema,
+  runHashes: z.array(Hash),
 });
+export type PreviousReview = z.infer<typeof PreviousReviewSchema>;
+export const HtmlBundleSchema = z.discriminatedUnion("schemaVersion", [
+  z.object({ schemaVersion: z.literal("2.0"), ...common }),
+  z.strictObject({
+    schemaVersion: z.literal("2.1"),
+    ...common,
+    verification: VerificationSchema,
+    verificationHash: Hash,
+    previousReviews: z.array(PreviousReviewSchema),
+  }),
+]);
 
 export type HtmlBundle = z.infer<typeof HtmlBundleSchema>;
 
@@ -44,6 +64,11 @@ export function encodeBundleScriptTag(
   gzipThresholdBytes = BUNDLE_GZIP_THRESHOLD_BYTES,
 ): string {
   const rawJson = JSON.stringify(bundle);
+  if (
+    bundle.schemaVersion === "2.1" &&
+    Buffer.byteLength(rawJson) > MAX_DECOMPRESSED_BUNDLE_BYTES
+  )
+    throw new Error("Report exceeds decompressed size limit");
   if (Buffer.byteLength(rawJson, "utf8") <= gzipThresholdBytes) {
     return `<script id="intent-diff-bundle" type="application/json">${escapeJsonStringForScriptTag(rawJson)}</script>`;
   }
@@ -99,6 +124,8 @@ export function extractBundleFromHtml(html: string): HtmlBundle {
     );
   }
 
+  if (Buffer.byteLength(rawJson) > MAX_DECOMPRESSED_BUNDLE_BYTES)
+    throw new BundleExtractionError("Embedded bundle exceeds size limit");
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(rawJson);
@@ -132,5 +159,17 @@ export function extractBundleFromHtml(html: string): HtmlBundle {
     );
   }
 
+  if (bundle.schemaVersion === "2.1") {
+    if (hashDocument(bundle.verification) !== bundle.verificationHash)
+      throw new BundleExtractionError("Embedded verificationHash mismatch");
+    if (
+      bundle.review &&
+      (bundle.review.verificationHash !== bundle.verificationHash ||
+        bundle.review.packetHash !== bundle.packet.packetHash ||
+        bundle.review.briefHash !== bundle.briefHash)
+    )
+      throw new BundleExtractionError("Review target mismatch");
+    validateVerification(bundle.packet, bundle.brief, bundle.verification);
+  }
   return bundle;
 }

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import vm from "node:vm";
 import {
   type AuthorBriefDocument,
   computeBriefHash,
+  hashDocument,
 } from "../src/domain/brief-schema.js";
 import { extractBundleFromHtml } from "../src/domain/bundle-schema.js";
 import { buildDiffPacket } from "../src/domain/diff-parser.js";
@@ -13,6 +15,9 @@ import {
 } from "../src/domain/review-schema.js";
 import { CLIENT_SCRIPT } from "../src/render/client-script.js";
 import { renderHtmlReport } from "../src/render/html-renderer.js";
+import { analyze } from "../src/verification/analyze.js";
+import { createRun, parsePlan, sealRun } from "../src/verification/plan.js";
+import type { Verification } from "../src/verification/schema.js";
 
 function buildTestFixtures() {
   const xssPayload = '</script><img src=x onerror="alert(1)">';
@@ -1296,6 +1301,7 @@ function parseHtmlToMockDom(html: string): {
 async function runClientScriptOnHtml(
   html: string,
   clipboard?: { writeText(text: string): Promise<void> },
+  storage = new Map<string, string>(),
 ) {
   const { root, byId } = parseHtmlToMockDom(html);
   const docListeners = new Map<string, Array<(e: MockEvent) => void>>();
@@ -1313,7 +1319,6 @@ async function runClientScriptOnHtml(
   };
   patchDispatch(root);
 
-  const storage = new Map<string, string>();
   const documentObj = {
     body: root.querySelector("body") ?? root,
     activeElement: null,
@@ -1381,3 +1386,212 @@ async function runClientScriptOnHtml(
     querySelectorAll: documentObj.querySelectorAll,
   };
 }
+
+it("keeps AC-specific results, CSV pages, requests and decisions across a review without approving a new run", async () => {
+  const { packet, brief, briefHash, xssPayload } = buildTestFixtures();
+  const id = "app/AC-01",
+    second = "app/AC-02";
+  const criterion = {
+    id,
+    intent: "I1",
+    title: "Download",
+    intentTitle: "Export",
+    source: "spec",
+    given: "1000",
+    when: "click",
+    expected: "1000 rows",
+    and: ["Only active records"],
+  };
+  const plan = parsePlan({
+    schemaVersion: "1.0",
+    packetHash: packet.packetHash,
+    acceptance: { criteria: [], hash: hashDocument([]) },
+    postHoc: [
+      criterion,
+      {
+        ...criterion,
+        id: second,
+        title: "Pending",
+        expected: "Disabled",
+        and: [],
+      },
+    ],
+    bindings: [id, second].map((criterion) => ({ criterion, intentId: "I1" })),
+    scenarios: [
+      {
+        id: "pc",
+        title: "Download",
+        criteria: [id, second],
+        environment: "PC",
+        steps: ["click"],
+        required: [
+          { id: "data", kind: "csv", label: "Saved CSV", header: true },
+          { id: "ui", kind: "log", label: "UI" },
+        ],
+        checks: [
+          {
+            kind: "count",
+            expected: 1000,
+            source: "spec",
+            basis: "fixture",
+            artifact: "data",
+            criterion: id,
+          },
+        ],
+      },
+    ],
+  });
+  const scenario = plan.scenarios[0];
+  assert.ok(scenario);
+  const run = createRun(plan, scenario, { kind: "imported" });
+  const stored = sealRun({
+    ...run,
+    artifacts: scenario.required.map((r) => {
+      const bytes = Buffer.from(
+        r.kind === "csv" ? "id\n1\n2\n3\n4\n5\n6\n" : xssPayload,
+      );
+      return {
+        id: r.id,
+        source: "test",
+        size: bytes.length,
+        recordedAt: run.recordedAt,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        data: bytes.toString("base64"),
+        extension: r.kind === "csv" ? ("csv" as const) : ("txt" as const),
+        analysis: analyze(r, bytes, scenario.checks),
+      };
+    }),
+  });
+  const verification: Verification = {
+    plan,
+    runs: [stored],
+    attachmentIssues: [],
+  };
+  const render = (v: Verification) =>
+    renderHtmlReport(packet, brief, briefHash, undefined, {
+      verification: v,
+      bundleGzipThresholdBytes: 10,
+    });
+  const html = render(verification);
+  assert.ok(html.includes('data-encoding="gzip-base64"'));
+  assert.deepEqual(extractBundleFromHtml(html).schemaVersion, "2.1");
+  assert.ok(!html.includes(xssPayload));
+  const storage = new Map<string, string>();
+  const dom = await runClientScriptOnHtml(html, undefined, storage);
+  assert.equal(dom.querySelectorAll(".tab-btn").length, 3);
+  assert.ok(!dom.querySelector("#panel-brief .ac-proof"));
+  const cases = dom.querySelectorAll(".ac-case");
+  const a = cases[0],
+    b = cases[1];
+  assert.ok(a && b);
+  assert.match(a.textContent, /1,000件 → 6件/);
+  assert.doesNotMatch(
+    b.querySelector(".ev-run")?.textContent ?? "",
+    /Saved CSV · 6件/,
+  );
+  assert.match(a.textContent, /Only active records.*未照合/);
+  dom
+    .getElementById("tab-btn-brief")
+    ?.dispatchEvent({ type: "keydown", key: "ArrowRight" });
+  assert.equal(
+    dom.getElementById("tab-btn-evidence")?.getAttribute("aria-selected"),
+    "true",
+  );
+  const buttons = a.querySelectorAll(".ac-proof button");
+  buttons.find((btn) => btn.textContent.includes("次へ"))?.click();
+  assert.equal(a.querySelector("tbody td")?.textContent, "6");
+  a.querySelector("[data-jump-path]")?.click();
+  assert.equal(
+    dom.getElementById("tab-btn-diff")?.getAttribute("aria-selected"),
+    "true",
+  );
+  dom.querySelector(".ac-back button")?.click();
+  assert.equal(a.querySelector("tbody td")?.textContent, "6");
+  buttons.find((btn) => btn.textContent === "ログ")?.click();
+  assert.equal(a.querySelector(".ac-proof pre")?.textContent, xssPayload);
+  assert.ok(!a.querySelector(".ac-proof img"));
+  a.querySelector('[data-ev-mark="agreed"]')?.click();
+  a.querySelector("[data-ev-request]")?.click();
+  const note = a.querySelector("textarea");
+  assert.ok(note);
+  note.value = "Check phone width";
+  a.querySelector("[data-ev-save]")?.click();
+  dom.getElementById("open-feedback-btn")?.click();
+  const feedback = dom.getElementById("feedback-markdown")?.value ?? "";
+  for (const text of [id, run.id, "src/app.ts", "Check phone width"])
+    assert.ok(feedback.includes(text), text);
+  const unavailable = await runClientScriptOnHtml(
+    render({
+      ...verification,
+      attachmentIssues: [
+        { runId: run.id, artifact: "data", status: "missing" },
+      ],
+    }),
+    undefined,
+    storage,
+  );
+  assert.equal(unavailable.querySelector(".ev-human")?.textContent, "未確認");
+  assert.equal(
+    unavailable.querySelector('[data-ev-mark="agreed"]')?.disabled,
+    true,
+  );
+  assert.match(
+    unavailable.querySelector(".ev-progress")?.textContent ?? "",
+    /0 \/ 1/,
+  );
+  const baseline = { criteria: plan.postHoc, hash: hashDocument(plan.postHoc) };
+  const changed = [{ ...criterion, expected: "Additional expectation" }];
+  const nextScenario = { ...scenario, criteria: [id] };
+  const revised = parsePlan({
+    ...plan,
+    acceptance: { criteria: changed, hash: hashDocument(changed), baseline },
+    postHoc: [],
+    bindings: plan.bindings.slice(0, 1),
+    scenarios: [nextScenario],
+  });
+  const nextRun = createRun(revised, nextScenario, {
+    kind: "unavailable",
+    reason: "No runtime",
+  });
+  const changedHtml = render({
+    ...verification,
+    plan: revised,
+    runs: [stored, nextRun],
+  });
+  assert.match(changedHtml, /削除・対象外 · app\/AC-02/);
+  assert.match(changedHtml, /条件変更/);
+  assert.match(changedHtml, /旧条件・旧版/);
+  assert.match(changedHtml, /1,000件 → 6件/);
+  const changedView = await runClientScriptOnHtml(
+    changedHtml,
+    undefined,
+    storage,
+  );
+  assert.equal(changedView.querySelectorAll(".ac-case").length, 1);
+  assert.equal(changedView.querySelector(".ac-case select")?.value, nextRun.id);
+  assert.match(
+    changedView.querySelector(".ev-progress")?.textContent ?? "",
+    /0 \/ 1/,
+  );
+  const again = createRun(plan, scenario, {
+    kind: "not-run",
+    reason: "Browser unavailable",
+  });
+  const reloaded = await runClientScriptOnHtml(
+    render({ ...verification, runs: [stored, again] }),
+    undefined,
+    storage,
+  );
+  const entries = reloaded
+    .querySelectorAll(".ac-case")[0]
+    ?.querySelectorAll(".ev-run");
+  assert.equal(
+    entries?.[0]?.querySelector(".ev-human")?.textContent,
+    "確認済み",
+  );
+  assert.equal(entries?.[1]?.querySelector(".ev-human")?.textContent, "未確認");
+  assert.equal(
+    entries?.[1]?.querySelector('[data-ev-mark="agreed"]')?.disabled,
+    true,
+  );
+});

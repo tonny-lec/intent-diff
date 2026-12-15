@@ -119,6 +119,10 @@ function canonicalizeValue(value: unknown): unknown {
 
 /** Computes a deterministic SHA-256 hash over canonicalized AuthorBriefDocument JSON. */
 export function computeBriefHash(brief: AuthorBriefDocument): string {
-  const canonical = JSON.stringify(canonicalizeValue(brief));
+  return hashDocument(brief);
+}
+
+export function hashDocument(value: unknown): string {
+  const canonical = JSON.stringify(canonicalizeValue(value));
   return createHash("sha256").update(canonical).digest("hex");
 }

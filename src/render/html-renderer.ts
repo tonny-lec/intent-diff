@@ -4,7 +4,12 @@ import type {
   AuthorBriefDocument,
   BriefGroup,
 } from "../domain/brief-schema.js";
-import { encodeBundleScriptTag } from "../domain/bundle-schema.js";
+import { hashDocument } from "../domain/brief-schema.js";
+import {
+  encodeBundleScriptTag,
+  type HtmlBundle,
+  type PreviousReview,
+} from "../domain/bundle-schema.js";
 import type { DiffHunk, DiffPacket, FileDiff } from "../domain/diff-types.js";
 import { isNonMechanicalFile } from "../domain/file-helpers.js";
 import type {
@@ -13,8 +18,10 @@ import type {
   ReviewDocument,
   RiskItem,
 } from "../domain/review-schema.js";
+import type { Verification } from "../verification/schema.js";
 import { renderChangeMapSvg } from "./change-map.js";
 import { CLIENT_SCRIPT } from "./client-script.js";
+import { evidenceView } from "./evidence.js";
 import {
   renderChangedFilesSection,
   renderDiffFileSidebar,
@@ -24,7 +31,7 @@ import {
   renderStatusBreakdownLine,
 } from "./file-summary.js";
 import { escapeHtml, serializeJsonForScript } from "./html-escape.js";
-import { REPORT_CSS } from "./styles.js";
+import { EVIDENCE_CSS, REPORT_CSS } from "./styles.js";
 
 export { escapeHtml, serializeJsonForScript };
 
@@ -33,6 +40,8 @@ export const LARGE_DIFF_LINE_THRESHOLD = 2000;
 
 export interface RenderHtmlOptions {
   readonly bundleGzipThresholdBytes?: number;
+  readonly verification?: Verification;
+  readonly previousReviews?: PreviousReview[];
 }
 
 const RISK_RANK: Readonly<Record<RiskSeverity, number>> = {
@@ -165,6 +174,7 @@ function renderGroupFile(
   commentsByPath: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
   isLargeDiff: boolean,
+  forFile?: (path: string) => string,
 ): string {
   const pathLabel =
     file.oldPath !== null ? `${file.oldPath} → ${file.path}` : file.path;
@@ -233,6 +243,7 @@ function renderGroupFile(
     </div>
     ${renderFileStats(file)}
   </summary>
+  ${forFile?.(file.path) ?? ""}
   ${noteBanner}
   ${body}
 </details>`;
@@ -249,6 +260,7 @@ function renderTopicGroup(
   commentsByPath: ReadonlyMap<string, readonly ReviewComment[]>,
   seenFileIds: Set<string>,
   isLargeDiff: boolean,
+  forFile?: (path: string) => string,
 ): string {
   const filesHtml = group.files
     .map((ref) => {
@@ -265,6 +277,7 @@ function renderTopicGroup(
         commentsByPath,
         seenFileIds,
         isLargeDiff,
+        forFile,
       );
     })
     .join("\n");
@@ -458,6 +471,16 @@ export function renderHtmlReport(
   );
   const diffSidebarHtml = renderDiffFileSidebar(packet, sortedGroups, review);
 
+  const verification = options?.verification;
+  const view = verification
+    ? evidenceView(
+        verification,
+        brief,
+        !!review,
+        options?.previousReviews ?? [],
+        (anchors) => renderEvidenceLinks(anchors, fileIdByPath),
+      )
+    : undefined;
   const tocItems = [
     `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
     ...(sortedGroups.length > 0
@@ -479,7 +502,7 @@ export function renderHtmlReport(
       : []),
     `<a class="toc-link" href="#sec-intents">Intents</a>`,
     `<a class="toc-link" href="#sec-decisions">Decisions</a>`,
-    `<a class="toc-link" href="#sec-verification">Verification</a>`,
+    view ? "" : `<a class="toc-link" href="#sec-verification">Verification</a>`,
   ].join("\n      ");
 
   const changeMapSection =
@@ -533,6 +556,7 @@ export function renderHtmlReport(
     <div class="compact-body">
       <div><strong>Author:</strong> ${escapeHtml(intent.authorSummary)}</div>
       ${reviewLine}
+      ${view?.forIntent(intent.id) ?? ""}
       <div class="intent-inline-controls">
         <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
         <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
@@ -603,6 +627,7 @@ export function renderHtmlReport(
               commentsByPath,
               seenFileIds,
               isLargeDiff,
+              view?.forFile,
             );
           })
           .join("\n")
@@ -625,14 +650,42 @@ export function renderHtmlReport(
     </details>`
       : "";
 
-  const bundlePayload = {
-    schemaVersion: "2.0" as const,
+  const bundlePayload: HtmlBundle = {
+    ...(verification
+      ? {
+          schemaVersion: "2.1" as const,
+          verification,
+          verificationHash: hashDocument(verification),
+          previousReviews: options?.previousReviews ?? [],
+        }
+      : { schemaVersion: "2.0" as const }),
     packet,
     brief,
     briefHash,
     ...(review !== undefined ? { review } : {}),
   };
 
+  const notes = `        <div class="compact-list">
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot" style="background:var(--accent);"></span>
+              <span>Unverified / Assumptions</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.unverified)}
+            </ul>
+          </div>
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot status-dot-ok"></span>
+              <span>Verified</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.verified)}
+            </ul>
+          </div>
+        </div>
+`;
   const statusSubline =
     review !== undefined
       ? `Author Brief ＋ Independent Review (${escapeHtml(review.verdict)})`
@@ -655,7 +708,7 @@ export function renderHtmlReport(
     }
   </script>
   <title>intent-diff: ${escapeHtml(packet.repoName)} (${escapeHtml(packet.baseRef)}..${escapeHtml(packet.headRef)})</title>
-  <style>${REPORT_CSS}</style>
+  <style>${REPORT_CSS}${view ? EVIDENCE_CSS : ""}</style>
 </head>
 <body>
   <header class="topbar">
@@ -673,6 +726,7 @@ export function renderHtmlReport(
       <button id="tab-btn-brief" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-brief">
         Brief
       </button>
+      ${view ? `<button id="tab-btn-evidence" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-evidence">Evidence</button>` : ""}
       <button id="tab-btn-diff" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-diff">
         Code Diff <span class="tab-count">${nonMechanicalFiles.length} files</span>
       </button>
@@ -705,6 +759,7 @@ export function renderHtmlReport(
           <span>·</span>
           <span>${statusSubline}</span>
         </div>
+        ${view?.summary ?? ""}
       </section>
 
       ${changeMapSection}
@@ -729,35 +784,20 @@ export function renderHtmlReport(
         ${decisionsBodyHtml}
       </section>
 
-      <section id="sec-verification" class="doc-section">
+      ${
+        view
+          ? ""
+          : `      <section id="sec-verification" class="doc-section">
         <div class="section-title-bar">
           <h2 class="doc-h2">Verification</h2>
           <span class="doc-hint">Verified: ${brief.verification.verified.length} · Unverified: ${brief.verification.unverified.length}</span>
         </div>
-        <div class="compact-list">
-          <div class="compact-row">
-            <div class="verify-heading">
-              <span class="status-dot" style="background:var(--accent);"></span>
-              <span>Unverified / Assumptions</span>
-            </div>
-            <ul class="verify-list">
-              ${renderVerificationListItems(brief.verification.unverified)}
-            </ul>
-          </div>
-          <div class="compact-row">
-            <div class="verify-heading">
-              <span class="status-dot status-dot-ok"></span>
-              <span>Verified</span>
-            </div>
-            <ul class="verify-list">
-              ${renderVerificationListItems(brief.verification.verified)}
-            </ul>
-          </div>
-        </div>
-      </section>
+${notes}      </section>`
+      }
     </article>
   </main>
 
+  ${view?.panel(notes) ?? ""}
   <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff" data-large-diff="${isLargeDiff ? "true" : "false"}">
     <div class="diff-toolbar">
       <div class="toolbar-group">

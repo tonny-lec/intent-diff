@@ -2,15 +2,13 @@
 
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
+import { extractPlan } from "../acceptance/acceptance.js";
 import {
   computeBriefHash,
   getBriefJsonSchema,
+  hashDocument,
 } from "../domain/brief-schema.js";
-import {
-  extractBundleFromHtml,
-  type HtmlBundle,
-} from "../domain/bundle-schema.js";
 import type { DiffPacket } from "../domain/diff-types.js";
 import { parseDiffPacket } from "../domain/packet-schema.js";
 import { getReviewJsonSchema } from "../domain/review-schema.js";
@@ -25,25 +23,38 @@ import {
 } from "../domain/worksheet.js";
 import {
   readJsonFile,
-  readTextFile,
   writeTextFile,
   writeTextFileAtomic,
 } from "../infra/fs.js";
 import { extractDiffPacketFromGit } from "../infra/git.js";
-import { renderHtmlReport } from "../render/html-renderer.js";
+import { captureCommand } from "../verification/capture.js";
+import { loadVerification, recordImport } from "../verification/records.js";
+import { PlanSchema } from "../verification/schema.js";
+import {
+  readReport,
+  reviewEvidence,
+  targetHash,
+  writeReport,
+} from "./reports.js";
 
 const VERSION = "0.3.0";
 
 const HELP_TEXT = `intent-diff v${VERSION}
 
 Usage:
-  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>] [--worksheet <path>]
-  intent-diff validate-brief --packet <path> --brief <path> [--json]
-  intent-diff build --packet <path> --brief <path> [--out <path>]
-  intent-diff unpack --html <path> [--out <path>]
+  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>] [--worksheet <path>] [--plan <path>]
+      [--acceptance <path> ... | --design-doc <path>] [--baseline <previous-plan>]
+  intent-diff capture command --packet <path> --plan <path> --verification <path> --scenario <id>
+      [--cwd <dir>] [--timeout-ms <n>] [--save-output] [--tap] -- <program> [args...]
+  intent-diff import --plan <path> --verification <path> --scenario <id> [--run <id>]
+      [--root <dir> --source <label> --file <id>=<relative-path> ...]
+      [--missing <id>=<reason> ...] [--not-run <reason> | --unavailable <reason>]
+  intent-diff validate-brief --packet <path> --brief <path> [--plan <path> --verification <path>] [--json]
+  intent-diff build --packet <path> --brief <path> [--plan <path> --verification <path>] [--out <path>]
+  intent-diff unpack --html <path> [--out <path>] [--assets <directory>]
   intent-diff validate-review --html <path> --review <path> [--json]
   intent-diff merge-review --html <path> --review <path> [--out <path>]
-  intent-diff schema [--kind brief|review] [--out <path>]
+  intent-diff schema [--kind brief|review|plan] [--out <path>]
 
 Options:
   -h, --help      Show this help message
@@ -72,11 +83,6 @@ function readPacketAtBoundary(packetPath: string): DiffPacket {
     }
     throw err;
   }
-}
-
-function readBundleFromHtmlPath(htmlPath: string): HtmlBundle {
-  const html = readTextFile(resolve(htmlPath));
-  return extractBundleFromHtml(html);
 }
 
 function formatValidationIssues(issues: readonly ValidationIssue[]): string {
@@ -121,6 +127,10 @@ function handleExtract(args: readonly string[]): void {
       cwd: { type: "string" },
       out: { type: "string" },
       worksheet: { type: "string" },
+      plan: { type: "string" },
+      acceptance: { type: "string", multiple: true },
+      "design-doc": { type: "string" },
+      baseline: { type: "string" },
     },
     strict: true,
     allowPositionals: false,
@@ -133,6 +143,24 @@ function handleExtract(args: readonly string[]): void {
     includeWorkingTree: values["working-tree"],
   });
 
+  if (
+    !values.plan &&
+    (values.acceptance || values["design-doc"] || values.baseline)
+  )
+    throw new CliUsageError("Use --plan to save acceptance inputs");
+  const plan = values.plan
+    ? extractPlan(packet, {
+        cwd,
+        acceptance: values.acceptance,
+        designDoc: values["design-doc"],
+        baseline: values.baseline,
+      })
+    : undefined;
+  if (values.plan && plan)
+    writeTextFileAtomic(
+      resolve(values.plan),
+      `${JSON.stringify(plan, null, 2)}\n`,
+    );
   const serialized = `${JSON.stringify(packet, null, 2)}\n`;
   if (values.out !== undefined) {
     const outPath = resolve(values.out);
@@ -144,7 +172,7 @@ function handleExtract(args: readonly string[]): void {
 
   if (values.worksheet !== undefined) {
     const worksheetPath = resolve(values.worksheet);
-    const worksheet = generateBriefWorksheet(packet);
+    const worksheet = generateBriefWorksheet(packet, plan?.acceptance);
     writeTextFile(worksheetPath, `${JSON.stringify(worksheet, null, 2)}\n`);
     process.stdout.write(`${worksheetPath}\n`);
   }
@@ -156,6 +184,8 @@ function handleValidateBrief(args: readonly string[]): number {
     options: {
       packet: { type: "string" },
       brief: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
       json: { type: "boolean", default: false },
     },
     strict: true,
@@ -171,7 +201,24 @@ function handleValidateBrief(args: readonly string[]): number {
   const packet = readPacketAtBoundary(values.packet);
   const rawBrief = readJsonFile(resolve(values.brief));
   const result = validateAuthorBrief(packet, rawBrief);
-
+  if (result.ok) {
+    try {
+      loadVerification(packet, result.brief, values.plan, values.verification);
+    } catch (err) {
+      return emitValidationOutput(
+        false,
+        [
+          {
+            code: "INVALID_VERIFICATION",
+            path: "verification",
+            message:
+              err instanceof Error ? err.message : "Invalid verification",
+          },
+        ],
+        values.json,
+      );
+    }
+  }
   return emitValidationOutput(
     result.ok,
     result.ok ? [] : result.issues,
@@ -185,6 +232,8 @@ function handleBuild(args: readonly string[]): number {
     options: {
       packet: { type: "string" },
       brief: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
       out: { type: "string" },
     },
     strict: true,
@@ -209,14 +258,26 @@ function handleBuild(args: readonly string[]): number {
   }
 
   const briefHash = computeBriefHash(result.brief);
-  const html = renderHtmlReport(packet, result.brief, briefHash);
-  if (values.out !== undefined) {
-    const outPath = resolve(values.out);
-    writeTextFileAtomic(outPath, html);
-    process.stdout.write(`${outPath}\n`);
-  } else {
-    process.stdout.write(html);
-  }
+  const verification = loadVerification(
+    packet,
+    result.brief,
+    values.plan,
+    values.verification,
+  );
+  const common = { packet, brief: result.brief, briefHash };
+  writeReport(
+    verification
+      ? {
+          schemaVersion: "2.1",
+          ...common,
+          verification,
+          verificationHash: hashDocument(verification),
+          previousReviews: [],
+        }
+      : { schemaVersion: "2.0", ...common },
+    values.out,
+    values.verification,
+  );
   return 0;
 }
 
@@ -225,6 +286,7 @@ function handleUnpack(args: readonly string[]): void {
     args: [...args],
     options: {
       html: { type: "string" },
+      assets: { type: "string" },
       out: { type: "string" },
     },
     strict: true,
@@ -235,10 +297,18 @@ function handleUnpack(args: readonly string[]): void {
     throw new CliUsageError("unpack requires --html <path>.");
   }
 
-  const bundle = readBundleFromHtmlPath(values.html);
+  if (values.out && resolve(values.out) === resolve(values.html))
+    throw new CliUsageError("Unpack output must differ from the input HTML");
+  const bundle = readReport(values.html);
   // Intentionally omit any prior bundle.review to prevent anchoring bias in re-reviews.
   const unpacked = {
-    schemaVersion: "2.0" as const,
+    schemaVersion: bundle.schemaVersion,
+    ...(bundle.schemaVersion === "2.1"
+      ? {
+          verification: reviewEvidence(bundle, values.html, values.assets),
+          verificationHash: bundle.verificationHash,
+        }
+      : {}),
     packet: bundle.packet,
     brief: bundle.brief,
     briefHash: bundle.briefHash,
@@ -246,13 +316,15 @@ function handleUnpack(args: readonly string[]): void {
       bundle.packet,
       bundle.brief,
       bundle.briefHash,
+      targetHash(bundle),
+      bundle.schemaVersion === "2.1" ? bundle.verification : undefined,
     ),
   };
 
   const serialized = `${JSON.stringify(unpacked, null, 2)}\n`;
   if (values.out !== undefined) {
     const outPath = resolve(values.out);
-    writeTextFile(outPath, serialized);
+    writeTextFileAtomic(outPath, serialized);
     process.stdout.write(`${outPath}\n`);
   } else {
     process.stdout.write(serialized);
@@ -277,13 +349,14 @@ function handleValidateReview(args: readonly string[]): number {
     );
   }
 
-  const bundle = readBundleFromHtmlPath(values.html);
+  const bundle = readReport(values.html);
   const rawReview = readJsonFile(resolve(values.review));
   const result = validateIndependentReview(
     bundle.packet,
     bundle.brief,
     bundle.briefHash,
     rawReview,
+    targetHash(bundle),
   );
 
   return emitValidationOutput(
@@ -312,13 +385,14 @@ function handleMergeReview(args: readonly string[]): number {
   }
 
   const htmlPath = resolve(values.html);
-  const bundle = readBundleFromHtmlPath(htmlPath);
+  const bundle = readReport(htmlPath);
   const rawReview = readJsonFile(resolve(values.review));
   const result = validateIndependentReview(
     bundle.packet,
     bundle.brief,
     bundle.briefHash,
     rawReview,
+    targetHash(bundle),
   );
 
   if (!result.ok) {
@@ -328,18 +402,80 @@ function handleMergeReview(args: readonly string[]): number {
     return 1;
   }
 
-  const mergedHtml = renderHtmlReport(
-    bundle.packet,
-    bundle.brief,
-    bundle.briefHash,
-    result.review,
+  writeReport(
+    { ...bundle, review: result.review },
+    values.out ?? htmlPath,
+    htmlPath,
+    true,
   );
-  const targetPath = values.out !== undefined ? resolve(values.out) : htmlPath;
-  writeTextFileAtomic(targetPath, mergedHtml);
-  process.stdout.write(`${targetPath}\n`);
   return 0;
 }
 
+async function handleCapture(args: readonly string[]) {
+  const delimiter = args.indexOf("--");
+  if (args[0] !== "command" || delimiter < 1 || !args[delimiter + 1])
+    throw new CliUsageError(
+      "Use capture command [options] -- <program> [args...]",
+    );
+  const { values } = parseArgs({
+    args: args.slice(1, delimiter),
+    options: {
+      packet: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
+      scenario: { type: "string" },
+      cwd: { type: "string" },
+      "timeout-ms": { type: "string" },
+      "save-output": { type: "boolean" },
+      tap: { type: "boolean" },
+    },
+  });
+  const { packet, plan, verification, scenario } = values;
+  if (!packet || !plan || !verification || !scenario)
+    throw new CliUsageError(
+      "capture command requires --packet, --plan, --verification and --scenario",
+    );
+  const result = await captureCommand(
+    readPacketAtBoundary(packet),
+    plan,
+    verification,
+    scenario,
+    {
+      cwd: resolve(values.cwd ?? process.cwd()),
+      argv: args.slice(delimiter + 1),
+      timeout: Number(values["timeout-ms"] ?? 120000),
+      saveOutput: !!values["save-output"],
+      tap: !!values.tap,
+    },
+  );
+  process.stdout.write(`${result.id}\n`);
+  return result.ok ? 0 : 1;
+}
+
+function handleImport(args: readonly string[]) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      plan: { type: "string" },
+      verification: { type: "string" },
+      scenario: { type: "string" },
+      run: { type: "string" },
+      root: { type: "string" },
+      source: { type: "string" },
+      file: { type: "string", multiple: true },
+      missing: { type: "string", multiple: true },
+      "not-run": { type: "string" },
+      unavailable: { type: "string" },
+    },
+  });
+  const { plan, verification, scenario } = values;
+  if (!plan || !verification || !scenario)
+    throw new CliUsageError(
+      "import requires --plan, --verification and --scenario",
+    );
+  const id = recordImport({ ...values, plan, verification, scenario });
+  process.stdout.write(`${id}\n`);
+}
 function handleSchema(args: readonly string[]): void {
   const { values } = parseArgs({
     args: [...args],
@@ -356,9 +492,11 @@ function handleSchema(args: readonly string[]): void {
     schema = getBriefJsonSchema();
   } else if (values.kind === "review") {
     schema = getReviewJsonSchema();
+  } else if (values.kind === "plan") {
+    schema = z.toJSONSchema(PlanSchema);
   } else {
     throw new CliUsageError(
-      `Unknown schema kind "${values.kind}". Expected "brief" or "review".`,
+      `Unknown schema kind "${values.kind}". Expected "brief", "review" or "plan".`,
     );
   }
 
@@ -372,7 +510,7 @@ function handleSchema(args: readonly string[]): void {
   }
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const rawArgs = process.argv.slice(2);
   const first = rawArgs[0];
 
@@ -389,6 +527,11 @@ function main(): number {
   const subArgs = rawArgs.slice(1);
 
   switch (first) {
+    case "capture":
+      return handleCapture(subArgs);
+    case "import":
+      handleImport(subArgs);
+      return 0;
     case "extract":
       handleExtract(subArgs);
       return 0;
@@ -414,7 +557,7 @@ function main(): number {
 }
 
 try {
-  const exitCode = main();
+  const exitCode = await main();
   process.exitCode = exitCode;
 } catch (err: unknown) {
   const msg = err instanceof Error ? err.message : String(err);

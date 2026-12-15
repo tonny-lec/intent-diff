@@ -17,6 +17,8 @@ export type ValidationIssueCode =
   | "SCHEMA_ERROR"
   | "PACKET_HASH_MISMATCH"
   | "BRIEF_HASH_MISMATCH"
+  | "VERIFICATION_HASH_MISMATCH"
+  | "INVALID_VERIFICATION"
   | "DUPLICATE_ID"
   | "DUPLICATE_GROUP_ORDER"
   | "UNKNOWN_FILE"
@@ -436,6 +438,7 @@ export function validateIndependentReview(
   brief: AuthorBriefDocument,
   briefHash: string,
   rawReview: unknown,
+  verificationHash?: string,
 ): ReviewValidationResult {
   const parsed = ReviewSchema.safeParse(rawReview);
   if (!parsed.success) {
@@ -456,6 +459,16 @@ export function validateIndependentReview(
       path: "packetHash",
       message: `Review packetHash "${review.packetHash}" does not match packet "${packet.packetHash}".`,
       hint: `Expected packetHash: ${packet.packetHash}`,
+    });
+  }
+
+  if (review.verificationHash !== verificationHash) {
+    issues.push({
+      code: "VERIFICATION_HASH_MISMATCH",
+      path: "verificationHash",
+      message:
+        "Review does not target the current conditions, runs and attachments.",
+      hint: "Unpack the current report and review the new evidence.",
     });
   }
 
