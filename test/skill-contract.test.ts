@@ -91,7 +91,7 @@ describe("skill and bundle contracts", () => {
       assert.equal(versionRes.status, 0, versionRes.stderr);
       assert.equal(versionRes.stdout.trim(), pkg.version);
 
-      for (const kind of ["brief", "review"]) {
+      for (const kind of ["brief", "review", "plan"]) {
         const schemaRes = spawnSync(
           process.execPath,
           [standaloneCli, "schema", "--kind", kind],
@@ -128,6 +128,126 @@ describe("skill and bundle contracts", () => {
       const packet = parseDiffPacket(JSON.parse(extractRes.stdout) as unknown);
       assert.equal(packet.files.length, 1);
       assert.equal(packet.files[0]?.path, "app.ts");
+
+      const invoke = (tool: string, ...args: string[]) =>
+        execFileSync(process.execPath, [tool, ...args], {
+          cwd: workRoot,
+          encoding: "utf8",
+          timeout: 15000,
+          stdio: "pipe",
+        });
+      const reviewer = join(workRoot, "review.mjs");
+      copyFileSync(REVIEW_BUNDLE_PATH, reviewer);
+      for (const tool of [standaloneCli, reviewer]) {
+        const help = invoke(tool, "--help");
+        for (const option of [
+          "capture command",
+          "import",
+          "--plan",
+          "--verification",
+          "--assets",
+        ])
+          assert.ok(help.includes(option), option);
+      }
+      writeFileSync(
+        join(workRoot, "change.md"),
+        "---\nschema_version: 1.0\nid: sample\ntitle: Value\n---\n## I1 Update value\n### AC-01 Value\n- Source: spec\n- Given: module\n- When: read\n- Then: 2",
+      );
+      invoke(
+        standaloneCli,
+        "extract",
+        "--cwd",
+        repoDir,
+        "--plan",
+        "plan.json",
+        "--acceptance",
+        join(workRoot, "change.md"),
+        "--out",
+        "packet.json",
+        "--worksheet",
+        "ws.json",
+      );
+      const get = (name: string) =>
+        JSON.parse(readFileSync(join(workRoot, name), "utf8"));
+      const put = (name: string, json: unknown) =>
+        writeFileSync(join(workRoot, name), JSON.stringify(json));
+      const plan = get("plan.json");
+      plan.scenarios.push({
+        id: "local",
+        title: "Check value",
+        criteria: ["sample/AC-01"],
+        environment: "Node",
+        steps: ["Read module"],
+        required: [],
+        checks: [],
+      });
+      put("plan.json", plan);
+      put("brief.json", get("ws.json").skeleton);
+      const flags = [
+        "--packet",
+        "packet.json",
+        "--plan",
+        "plan.json",
+        "--verification",
+        "records.json",
+      ];
+      invoke(
+        standaloneCli,
+        "capture",
+        "command",
+        ...flags,
+        "--cwd",
+        repoDir,
+        "--scenario",
+        "local",
+        "--save-output",
+        "--",
+        "node",
+        "-e",
+        'console.log(require("node:fs").readFileSync("app.ts","utf8"))',
+      );
+      invoke(
+        standaloneCli,
+        "build",
+        ...flags,
+        "--brief",
+        "brief.json",
+        "--out",
+        "report.html",
+      );
+      const context = JSON.parse(
+        invoke(
+          reviewer,
+          "unpack",
+          "--html",
+          "report.html",
+          "--assets",
+          "review-files",
+        ),
+      );
+      assert.match(context.verification.runs[0].execution.stdout, /v = 2/);
+      put("review.json", context.worksheet.skeleton);
+      invoke(
+        reviewer,
+        "merge-review",
+        "--html",
+        "report.html",
+        "--review",
+        "review.json",
+      );
+      assert.deepEqual(
+        JSON.parse(
+          invoke(
+            reviewer,
+            "unpack",
+            "--html",
+            "report.html",
+            "--assets",
+            "review-files",
+          ),
+        ),
+        context,
+      );
     } finally {
       rmSync(workRoot, { recursive: true, force: true });
     }
@@ -140,6 +260,18 @@ describe("skill and bundle contracts", () => {
       "scripts/intent-diff.mjs",
       "extract",
       "--worksheet",
+      "--acceptance",
+      "--design-doc",
+      "--baseline",
+      "--plan",
+      "--verification",
+      "schema --kind plan",
+      "capture command",
+      "--scenario",
+      "import",
+      "--source",
+      "--unavailable",
+      "Evidence",
       "validate-brief",
       "build",
       "schema --kind brief",
@@ -177,6 +309,10 @@ describe("skill and bundle contracts", () => {
     for (const token of [
       "scripts/intent-diff.mjs",
       "unpack",
+      "--assets",
+      "verificationHash",
+      "attachmentIssues",
+      "Evidence",
       "validate-review",
       "merge-review",
       "schema --kind review",

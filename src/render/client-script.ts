@@ -1,3 +1,4 @@
+import { EVIDENCE_CLIENT } from "./evidence-client.js";
 export const CLIENT_SCRIPT = `
 (async () => {
   const bundleEl = document.getElementById("intent-diff-bundle");
@@ -69,7 +70,7 @@ export const CLIENT_SCRIPT = `
       }
     }
     return {
-      activeTab: "brief",
+      activeTab: "brief", evidence: {},
       reviewedGroups: {},
       collapsedFiles: {},
       sidebarCollapsed: false,
@@ -89,7 +90,8 @@ export const CLIENT_SCRIPT = `
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       return {
-        activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
+        activeTab: parsed.activeTab,
+        evidence: parsed.evidence && typeof parsed.evidence === "object" ? parsed.evidence : {},
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
@@ -313,39 +315,34 @@ export const CLIENT_SCRIPT = `
     });
   }
 
-  // 2-Tab switcher (Brief / Code Diff)
-  const tabBtnBrief = document.getElementById("tab-btn-brief");
-  const tabBtnDiff = document.getElementById("tab-btn-diff");
-  const panelBrief = document.getElementById("panel-brief");
   const panelDiff = document.getElementById("panel-diff");
   const isLargeDiff = Boolean(panelDiff && panelDiff.getAttribute("data-large-diff") === "true");
+  const tabs = ["brief","evidence","diff"].filter(key => document.getElementById("tab-btn-"+key));
 
   function setActiveTab(tab) {
-    state.activeTab = tab === "diff" ? "diff" : "brief";
-    saveState(state);
-    const isDiff = state.activeTab === "diff";
-    if (tabBtnBrief) tabBtnBrief.setAttribute("aria-selected", isDiff ? "false" : "true");
-    if (tabBtnDiff) tabBtnDiff.setAttribute("aria-selected", isDiff ? "true" : "false");
-    if (panelBrief) panelBrief.classList.toggle("hidden-by-tab", isDiff);
-    if (panelDiff) panelDiff.classList.toggle("hidden-by-tab", !isDiff);
-    if (isDiff) {
-      mountVisibleOpenFiles();
+    state.activeTab = tabs.includes(tab) ? tab : "brief";
+    for (const key of tabs) {
+      const active = state.activeTab === key;
+      const button = document.getElementById("tab-btn-"+key);
+      button.setAttribute("aria-selected",String(active));
+      button.tabIndex = active ? 0 : -1;
+      document.getElementById("panel-"+key).classList.toggle("hidden-by-tab",!active);
     }
+    if (state.activeTab !== "evidence") stopEvidence();
+    if (state.activeTab === "diff") mountVisibleOpenFiles();
+    saveState(state);
   }
-
-  if (tabBtnBrief) tabBtnBrief.addEventListener("click", () => setActiveTab("brief"));
-  if (tabBtnDiff) tabBtnDiff.addEventListener("click", () => setActiveTab("diff"));
-
-  for (const tabBtn of [tabBtnBrief, tabBtnDiff]) {
-    if (!tabBtn) continue;
-    tabBtn.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        event.preventDefault();
-        const next = state.activeTab === "brief" ? "diff" : "brief";
-        setActiveTab(next);
-        const nextBtn = next === "diff" ? tabBtnDiff : tabBtnBrief;
-        if (nextBtn) nextBtn.focus();
-      }
+  for (const [i,key] of tabs.entries()) {
+    const btn = document.getElementById("tab-btn-"+key);
+    btn.addEventListener("click", () => setActiveTab(key));
+    btn.addEventListener("keydown", event => {
+      const {key:pressed}=event;
+      const moves = { ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:tabs.length-1 };
+      if (!Object.hasOwn(moves,pressed)) return;
+      event.preventDefault();
+      const next = tabs[(moves[pressed]+tabs.length)%tabs.length];
+      setActiveTab(next);
+      document.getElementById("tab-btn-"+next).focus();
     });
   }
 
@@ -428,6 +425,7 @@ export const CLIENT_SCRIPT = `
   }
   updateProgress();
 
+  ${EVIDENCE_CLIENT}
   // Feedback counter
   const openFeedbackBtn = document.getElementById("open-feedback-btn");
   function updateFeedbackButtonCount() {
@@ -446,6 +444,7 @@ export const CLIENT_SCRIPT = `
         count += 1;
       }
     }
+    count += evidenceFeedback().length;
     count += Object.keys(state.lineNotes).length;
     if ((state.generalNote || "").trim()) count += 1;
     openFeedbackBtn.textContent = count > 0 ? "Copy Feedback (" + String(count) + ")" : "Copy Feedback";
@@ -2126,14 +2125,16 @@ export const CLIENT_SCRIPT = `
       lines.push("");
     }
 
+    const requests = evidenceFeedback();
+    if (requests.length) lines.push("### Evidence", ...requests, "");
     const general = (state.generalNote || "").trim();
     if (general.length > 0) {
       lines.push("### General Note");
       lines.push(general, "");
     }
 
-    if (fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
-      lines.push("No issues or notes flagged. Changes look aligned with stated intent.");
+    if (!requests.length && fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
+      lines.push(bundle.verification ? "No feedback recorded. Acceptance remains a human decision." : "No issues or notes flagged. Changes look aligned with stated intent.");
     }
 
     return lines.join("\\n");
@@ -2232,6 +2233,7 @@ export const CLIENT_SCRIPT = `
       state = defaultState();
       memoryState = state;
       try {
+        for (const entry of evidenceRows) localStorage.removeItem(entry.storageKey);
         localStorage.removeItem(STORAGE_KEY);
       } catch {
         // ignore SecurityError under restricted file:// storage
@@ -2240,6 +2242,7 @@ export const CLIENT_SCRIPT = `
     });
   }
 
+  if (bundle.verification) setupEvidence();
   setActiveTab(state.activeTab);
   applyFilters();
   applyBriefFileFilters();

@@ -672,3 +672,36 @@ describe("validateIndependentReview", () => {
     );
   });
 });
+
+it("binds the independent review to a specific evidence revision", () => {
+  const packet = createSamplePacket();
+  const brief = createValidBrief(packet);
+  const review = createValidReview(packet, brief);
+  const target = "e".repeat(64);
+  const check = (input: unknown) =>
+    validateIndependentReview(
+      packet,
+      brief,
+      computeBriefHash(brief),
+      input,
+      target,
+    );
+  assert.equal(check({ ...review, verificationHash: target }).ok, true);
+  for (const input of [
+    review,
+    { ...review, verificationHash: "a".repeat(64) },
+  ]) {
+    const rejected = check(input);
+    assert.ok(
+      !rejected.ok &&
+        rejected.issues.some((i) => i.code === "VERIFICATION_HASH_MISMATCH"),
+    );
+  }
+  assert.equal(
+    validateIndependentReview(packet, brief, computeBriefHash(brief), {
+      ...review,
+      verificationHash: target,
+    }).ok,
+    false,
+  );
+});

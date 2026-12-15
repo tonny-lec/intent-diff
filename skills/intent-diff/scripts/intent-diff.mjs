@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // src/cli/main.ts
-import { resolve } from "node:path";
+import { resolve as resolve5 } from "node:path";
 import { parseArgs } from "node:util";
 
 // node_modules/zod/v4/classic/external.js
@@ -4876,9 +4876,9 @@ function partPattern(schema) {
     return own2;
   }
   if (def.options) {
-    const sources = def.options.map(partPattern);
-    if (sources.every(Boolean))
-      return `^(${sources.map((s) => cleanRegex(s)).join("|")})$`;
+    const sources2 = def.options.map(partPattern);
+    if (sources2.every(Boolean))
+      return `^(${sources2.map((s) => cleanRegex(s)).join("|")})$`;
   }
   return leafPattern(schema);
 }
@@ -5076,7 +5076,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve2) {
+function isRecursive(inst, stack, resolve6) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -5086,7 +5086,7 @@ function isRecursive(inst, stack, resolve2) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve2);
+      const answer = isRecursive(child, stack, resolve6);
       if (answer > result)
         result = answer;
     }
@@ -5097,7 +5097,7 @@ function isRecursive(inst, stack, resolve2) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -5161,7 +5161,7 @@ function isRecursive(inst, stack, resolve2) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -7839,13 +7839,13 @@ var error20 = () => {
           return `${sizing?.longLabel ?? "\u05D0\u05E8\u05D5\u05DA"} \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.maximum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA" : "\u05DC\u05DB\u05DC \u05D4\u05D9\u05D5\u05EA\u05E8"}`.trim();
         }
         if (issue2.origin === "number") {
-          const comparison = issue2.inclusive ? `\u05E7\u05D8\u05DF \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.maximum}` : `\u05E7\u05D8\u05DF \u05DE-${issue2.maximum}`;
-          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
+          const comparison2 = issue2.inclusive ? `\u05E7\u05D8\u05DF \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.maximum}` : `\u05E7\u05D8\u05DF \u05DE-${issue2.maximum}`;
+          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison2}`;
         }
         if (issue2.origin === "array" || issue2.origin === "set") {
           const verb = issue2.origin === "set" ? "\u05E6\u05E8\u05D9\u05DB\u05D4" : "\u05E6\u05E8\u05D9\u05DA";
-          const comparison = issue2.inclusive ? `${issue2.maximum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA` : `\u05E4\u05D7\u05D5\u05EA \u05DE-${issue2.maximum} ${sizing?.unit ?? ""}`;
-          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
+          const comparison2 = issue2.inclusive ? `${issue2.maximum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA` : `\u05E4\u05D7\u05D5\u05EA \u05DE-${issue2.maximum} ${sizing?.unit ?? ""}`;
+          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison2}`.trim();
         }
         const adj = issue2.inclusive ? "<=" : "<";
         const be = verbFor(issue2.origin ?? "value");
@@ -7861,8 +7861,8 @@ var error20 = () => {
           return `${sizing?.shortLabel ?? "\u05E7\u05E6\u05E8"} \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.minimum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8" : "\u05DC\u05E4\u05D7\u05D5\u05EA"}`.trim();
         }
         if (issue2.origin === "number") {
-          const comparison = issue2.inclusive ? `\u05D2\u05D3\u05D5\u05DC \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.minimum}` : `\u05D2\u05D3\u05D5\u05DC \u05DE-${issue2.minimum}`;
-          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
+          const comparison2 = issue2.inclusive ? `\u05D2\u05D3\u05D5\u05DC \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.minimum}` : `\u05D2\u05D3\u05D5\u05DC \u05DE-${issue2.minimum}`;
+          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison2}`;
         }
         if (issue2.origin === "array" || issue2.origin === "set") {
           const verb = issue2.origin === "set" ? "\u05E6\u05E8\u05D9\u05DB\u05D4" : "\u05E6\u05E8\u05D9\u05DA";
@@ -7870,8 +7870,8 @@ var error20 = () => {
             const singularPhrase = issue2.origin === "set" ? "\u05DC\u05E4\u05D7\u05D5\u05EA \u05E4\u05E8\u05D9\u05D8 \u05D0\u05D7\u05D3" : "\u05DC\u05E4\u05D7\u05D5\u05EA \u05E4\u05E8\u05D9\u05D8 \u05D0\u05D7\u05D3";
             return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${singularPhrase}`;
           }
-          const comparison = issue2.inclusive ? `${issue2.minimum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8` : `\u05D9\u05D5\u05EA\u05E8 \u05DE-${issue2.minimum} ${sizing?.unit ?? ""}`;
-          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
+          const comparison2 = issue2.inclusive ? `${issue2.minimum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8` : `\u05D9\u05D5\u05EA\u05E8 \u05DE-${issue2.minimum} ${sizing?.unit ?? ""}`;
+          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison2}`.trim();
         }
         const adj = issue2.inclusive ? ">=" : ">";
         const be = verbFor(issue2.origin ?? "value");
@@ -9362,8 +9362,8 @@ function ko_default() {
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
-function getUnitTypeFromNumber(number4) {
-  const abs = Math.abs(number4);
+function getUnitTypeFromNumber(number5) {
+  const abs = Math.abs(number5);
   const last = abs % 10;
   const last2 = abs % 100;
   if (last2 >= 11 && last2 <= 19 || last === 0)
@@ -15621,8 +15621,8 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
 }
 
 // node_modules/zod/v4/core/to-json-schema.js
-function assignProps(target, ...sources) {
-  for (const source of sources) {
+function assignProps(target, ...sources2) {
+  for (const source of sources2) {
     for (const key of Reflect.ownKeys(source)) {
       if (Object.prototype.propertyIsEnumerable.call(source, key)) {
         assignProp(target, key, source[key]);
@@ -19726,6 +19726,241 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/acceptance/acceptance.ts
+import { execFileSync } from "node:child_process";
+import { lstatSync, readFileSync as readFileSync2, realpathSync } from "node:fs";
+import {
+  basename,
+  dirname as dirname2,
+  isAbsolute,
+  relative,
+  resolve,
+  sep
+} from "node:path";
+
+// src/design-doc/markdown-parser.ts
+function normalizeLineEndings(content) {
+  return content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+function stripInlineYamlComment(value) {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    return trimmed;
+  }
+  const commentMatch = /\s+#.*$/.exec(trimmed);
+  return commentMatch ? trimmed.slice(0, commentMatch.index).trim() : trimmed;
+}
+function stripMatchingQuotes(value) {
+  const trimmed = stripInlineYamlComment(value);
+  if (trimmed.length >= 2) {
+    const first = trimmed[0];
+    const last = trimmed[trimmed.length - 1];
+    if (first === '"' && last === '"' || first === "'" && last === "'") {
+      return trimmed.slice(1, -1);
+    }
+  }
+  return trimmed;
+}
+function parseInlineBracketList(rawValue) {
+  const trimmed = rawValue.trim();
+  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
+    return void 0;
+  }
+  const inner = trimmed.slice(1, -1).trim();
+  if (inner.length === 0) {
+    return [];
+  }
+  return inner.split(",").map((part) => stripMatchingQuotes(part)).filter((item) => item.length > 0);
+}
+function parseFrontmatter(content) {
+  const normalized = normalizeLineEndings(content);
+  const lines = normalized.split("\n");
+  if (lines[0]?.trim() !== "---") {
+    return {
+      found: false,
+      fields: {},
+      lists: {},
+      body: normalized,
+      bodyStartLine: 1
+    };
+  }
+  let closingIdx = -1;
+  for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i]?.trim() === "---") {
+      closingIdx = i;
+      break;
+    }
+  }
+  if (closingIdx === -1) {
+    return {
+      found: false,
+      fields: {},
+      lists: {},
+      body: normalized,
+      bodyStartLine: 1
+    };
+  }
+  const fields = {};
+  const lists = {};
+  let activeListKey;
+  for (let i = 1; i < closingIdx; i += 1) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      continue;
+    }
+    const listMatch = /^\s*-\s+(.*)$/.exec(line);
+    if (listMatch && activeListKey !== void 0) {
+      const item = stripMatchingQuotes(listMatch[1] ?? "");
+      if (item.length > 0) {
+        const list = lists[activeListKey] ?? [];
+        list.push(item);
+        lists[activeListKey] = list;
+      }
+      continue;
+    }
+    const kvMatch = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kvMatch) {
+      activeListKey = void 0;
+      continue;
+    }
+    const key = kvMatch[1] ?? "";
+    const rawVal = (kvMatch[2] ?? "").trim();
+    if (rawVal.length === 0) {
+      activeListKey = key;
+      lists[key] = lists[key] ?? [];
+      continue;
+    }
+    activeListKey = void 0;
+    const inlineList = parseInlineBracketList(rawVal);
+    if (inlineList !== void 0) {
+      lists[key] = inlineList;
+      continue;
+    }
+    fields[key] = stripMatchingQuotes(rawVal);
+  }
+  const bodyLines = lines.slice(closingIdx + 1);
+  return {
+    found: true,
+    fields,
+    lists,
+    body: bodyLines.join("\n"),
+    bodyStartLine: closingIdx + 2
+  };
+}
+function updateFenceState(trimmedLine, current) {
+  const match = /^(`{3,}|~{3,})(.*)$/.exec(trimmedLine);
+  if (!match) {
+    return { next: current, toggled: false };
+  }
+  const marker = match[1] ?? "";
+  const rest = (match[2] ?? "").trim();
+  const markerChar = marker[0] === "~" ? "~" : "`";
+  if (current === void 0) {
+    if (markerChar === "`" && rest.includes("`")) {
+      return { next: current, toggled: false };
+    }
+    return {
+      next: { char: markerChar, length: marker.length },
+      toggled: true
+    };
+  }
+  if (current.char === markerChar && marker.length >= current.length && rest.length === 0) {
+    return { next: void 0, toggled: true };
+  }
+  return { next: current, toggled: false };
+}
+function normalizeHeadingText(heading) {
+  return heading.trim().replace(/^\d+(?:\.\d+)*\s*[.):、]\s*/, "").replace(/\s+/g, " ").toLowerCase();
+}
+function parseH2Sections(content, baseLine = 1) {
+  const normalized = normalizeLineEndings(content);
+  const lines = normalized.split("\n");
+  const sections = [];
+  let fence;
+  let active;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    const fenceUpdate = updateFenceState(trimmed, fence);
+    fence = fenceUpdate.next;
+    if (fence === void 0 && !fenceUpdate.toggled) {
+      const h2Match = /^##(?!#)\s+(.+?)\s*$/.exec(trimmed);
+      if (h2Match) {
+        if (active !== void 0) {
+          sections.push({
+            heading: active.heading,
+            normalized: active.normalized,
+            startLine: active.startLine,
+            endLine: baseLine + i - 1,
+            body: active.bodyLines.join("\n")
+          });
+        }
+        const headingText = (h2Match[1] ?? "").replace(/\s+#+\s*$/, "").trim();
+        active = {
+          heading: headingText,
+          normalized: normalizeHeadingText(headingText),
+          startLine: baseLine + i,
+          bodyLines: []
+        };
+        continue;
+      }
+    }
+    if (active !== void 0) {
+      active.bodyLines.push(line);
+    }
+  }
+  if (active !== void 0) {
+    sections.push({
+      heading: active.heading,
+      normalized: active.normalized,
+      startLine: active.startLine,
+      endLine: baseLine + lines.length - 1,
+      body: active.bodyLines.join("\n")
+    });
+  }
+  return sections;
+}
+function stripFragmentAndQuery(rawTarget) {
+  const cleaned = rawTarget.trim().replace(/^<|>$/g, "");
+  const withoutTitle = cleaned.split(/\s+/)[0] ?? "";
+  const hashIdx = withoutTitle.indexOf("#");
+  const withoutHash = hashIdx === -1 ? withoutTitle : withoutTitle.slice(0, hashIdx);
+  const queryIdx = withoutHash.indexOf("?");
+  return queryIdx === -1 ? withoutHash : withoutHash.slice(0, queryIdx);
+}
+function extractRelativeMarkdownLinks(content, baseLine = 1) {
+  const lines = normalizeLineEndings(content).split("\n");
+  const refs = [];
+  let fence;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    const fenceUpdate = updateFenceState(trimmed, fence);
+    fence = fenceUpdate.next;
+    if (fence !== void 0 || fenceUpdate.toggled) {
+      continue;
+    }
+    const linkRe = /!?\[[^\]]*\]\(([^)]+)\)/g;
+    for (const match of line.matchAll(linkRe)) {
+      const rawTarget = (match[1] ?? "").trim();
+      if (rawTarget.length === 0 || rawTarget.startsWith("#") || /^(?:https?:|mailto:|file:|tel:|data:)/i.test(rawTarget)) {
+        continue;
+      }
+      const target = stripFragmentAndQuery(rawTarget);
+      if (target.length === 0 || target.startsWith("/")) {
+        continue;
+      }
+      refs.push({
+        path: target,
+        line: baseLine + i,
+        lineText: line
+      });
+    }
+  }
+  return refs;
+}
+
 // src/domain/brief-schema.ts
 import { createHash } from "node:crypto";
 
@@ -19833,12 +20068,654 @@ function canonicalizeValue(value) {
   return value;
 }
 function computeBriefHash(brief) {
-  const canonical = JSON.stringify(canonicalizeValue(brief));
+  return hashDocument(brief);
+}
+function hashDocument(value) {
+  const canonical = JSON.stringify(canonicalizeValue(value));
   return createHash("sha256").update(canonical).digest("hex");
 }
 
-// src/domain/bundle-schema.ts
-import { gunzipSync, gzipSync } from "node:zlib";
+// src/infra/fs.ts
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs";
+import { dirname, join } from "node:path";
+var FileSystemError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FileSystemError";
+  }
+};
+function readTextFile(filePath) {
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(`Failed to read "${filePath}": ${detail}`);
+  }
+}
+function readJsonFile(filePath) {
+  const raw = readTextFile(filePath);
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(`Invalid JSON in "${filePath}": ${detail}`);
+  }
+}
+function writeTextFile(filePath, content) {
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+    writeFileSync(filePath, content, "utf8");
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(`Failed to write "${filePath}": ${detail}`);
+  }
+}
+function writeTextFileAtomic(filePath, content) {
+  const dir = dirname(filePath);
+  const rand = randomBytes(6).toString("hex");
+  const tempPath = join(dir, `.intent-diff-tmp-${process.pid}-${rand}`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(tempPath, content, { encoding: "utf8", flag: "wx" });
+    renameSync(tempPath, filePath);
+  } catch (err) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FileSystemError(
+      `Failed to atomically write "${filePath}": ${detail}`
+    );
+  }
+}
+
+// src/verification/plan.ts
+import { createHash as createHash2, randomUUID } from "node:crypto";
+
+// src/domain/file-helpers.ts
+function isNonMechanicalFile(file2) {
+  return file2.category !== "mechanical" && !file2.isBinary;
+}
+function requiresFileExplanation(file2) {
+  return file2.category === "code" && !file2.contentOmitted && file2.hunks.length > 0;
+}
+function collectFileIndex(file2) {
+  const hunkIds = /* @__PURE__ */ new Set();
+  const oldLines = /* @__PURE__ */ new Set();
+  const newLines = /* @__PURE__ */ new Set();
+  for (const hunk of file2.hunks) {
+    hunkIds.add(hunk.hunkId);
+    for (const line of hunk.lines) {
+      if (line.oldLine !== null) {
+        oldLines.add(line.oldLine);
+      }
+      if (line.newLine !== null) {
+        newLines.add(line.newLine);
+      }
+    }
+  }
+  return { hunkIds, oldLines, newLines };
+}
+
+// src/verification/schema.ts
+var MiB = 1024 * 1024;
+var MAX_FILE = 32 * MiB;
+var MAX_TOTAL = 64 * MiB;
+var INLINE_LIMIT = 512 * 1024;
+var MAX_METADATA = 16 * MiB;
+var Hash = external_exports.string().regex(/^[0-9a-f]{64}$/);
+var Id = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/);
+var Text = external_exports.string().trim().min(1).max(8192);
+var Key = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/AC-[0-9]+$/);
+var Source = external_exports.enum([
+  "user-stated",
+  "spec",
+  "existing-test",
+  "agent-inferred"
+]);
+var CriterionSchema = external_exports.strictObject({
+  id: Key,
+  intent: Id,
+  intentTitle: Text,
+  title: Text,
+  source: Source,
+  reference: Text.optional(),
+  given: Text,
+  when: Text,
+  expected: Text,
+  and: external_exports.array(Text).max(64),
+  document: Text.optional()
+});
+var Snapshot = external_exports.strictObject({
+  criteria: external_exports.array(CriterionSchema).max(1e3),
+  hash: Hash
+});
+var AcceptanceSchema = Snapshot.extend({
+  baseline: Snapshot.optional()
+});
+var Binding = external_exports.strictObject({
+  criterion: Key,
+  intentId: Text,
+  anchors: external_exports.array(EvidenceAnchorSchema).max(128).optional()
+});
+var Required = external_exports.strictObject({
+  id: Id,
+  label: Text,
+  kind: external_exports.enum(["csv", "json", "image", "video", "log", "script", "tap"]),
+  criteria: external_exports.array(Key).min(1).optional(),
+  header: external_exports.boolean().optional(),
+  phase: external_exports.enum([
+    "before-action",
+    "after-action",
+    "before-change",
+    "after-change",
+    "during"
+  ]).optional(),
+  revision: Text.optional()
+});
+var comparison = {
+  criterion: Key,
+  expectation: external_exports.int().nonnegative().optional(),
+  artifact: Id,
+  basis: Text,
+  source: Source,
+  arrayKey: Text.optional()
+};
+var Check = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({
+    ...comparison,
+    kind: external_exports.literal("count"),
+    expected: external_exports.int().nonnegative()
+  }),
+  external_exports.strictObject({
+    ...comparison,
+    kind: external_exports.literal("ids"),
+    field: Text,
+    expected: external_exports.array(Text).max(1e4)
+  })
+]);
+var ScenarioSchema = external_exports.strictObject({
+  id: Id,
+  title: Text,
+  criteria: external_exports.array(Key).min(1).max(100),
+  environment: Text,
+  steps: external_exports.array(Text).min(1).max(100),
+  required: external_exports.array(Required).max(50),
+  checks: external_exports.array(Check).max(100)
+});
+var PlanSchema = external_exports.strictObject({
+  schemaVersion: external_exports.literal("1.0"),
+  packetHash: Hash,
+  acceptance: AcceptanceSchema,
+  postHoc: external_exports.array(CriterionSchema).max(1e3),
+  bindings: external_exports.array(Binding).max(1e3),
+  scenarios: external_exports.array(ScenarioSchema).min(1).max(1e3)
+});
+var Totals = external_exports.strictObject({
+  tests: external_exports.int().nonnegative(),
+  pass: external_exports.int().nonnegative(),
+  fail: external_exports.int().nonnegative(),
+  cancelled: external_exports.int().nonnegative(),
+  skipped: external_exports.int().nonnegative(),
+  todo: external_exports.int().nonnegative()
+});
+var Result = external_exports.strictObject({
+  index: external_exports.int().nonnegative(),
+  actual: external_exports.union([external_exports.int().nonnegative(), external_exports.string()]).optional(),
+  matches: external_exports.boolean().optional(),
+  error: Text.optional()
+});
+var Analysis = external_exports.strictObject({
+  error: Text.optional(),
+  rows: external_exports.int().nonnegative().optional(),
+  columns: external_exports.array(external_exports.string()).optional(),
+  cells: external_exports.array(external_exports.array(external_exports.string())).optional(),
+  text: external_exports.string().optional(),
+  truncated: external_exports.boolean().optional(),
+  tests: Totals.optional(),
+  results: external_exports.array(Result).optional()
+});
+var ArtifactSchema = external_exports.strictObject({
+  id: Id,
+  source: Text,
+  recordedAt: external_exports.iso.datetime(),
+  sha256: Hash,
+  size: external_exports.int().nonnegative().max(MAX_FILE),
+  extension: external_exports.enum([
+    "csv",
+    "json",
+    "png",
+    "jpg",
+    "webp",
+    "webm",
+    "mp4",
+    "txt"
+  ]),
+  data: external_exports.string().max(Math.ceil(INLINE_LIMIT / 3) * 4).optional(),
+  analysis: Analysis
+});
+var Execution = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({ kind: external_exports.literal("imported") }),
+  external_exports.strictObject({ kind: external_exports.enum(["not-run", "unavailable"]), reason: Text }),
+  external_exports.strictObject({
+    kind: external_exports.literal("command"),
+    argv: external_exports.array(external_exports.string().min(1).max(8192)).min(1),
+    cwd: Text,
+    startedAt: external_exports.iso.datetime(),
+    durationMs: external_exports.int().nonnegative(),
+    exitCode: external_exports.int().nullable(),
+    signal: external_exports.string().nullable(),
+    status: external_exports.enum([
+      "completed",
+      "failed",
+      "timeout",
+      "unavailable",
+      "output-limit",
+      "interrupted"
+    ]),
+    before: Hash.nullable(),
+    after: Hash.nullable(),
+    planAfter: Hash.nullable(),
+    stdout: external_exports.string(),
+    stderr: external_exports.string(),
+    omitted: Text.optional(),
+    tests: Totals.optional()
+  })
+]);
+var RunSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  recordedAt: external_exports.iso.datetime(),
+  packetHash: Hash,
+  planHash: Hash,
+  scenario: ScenarioSchema,
+  criteria: external_exports.array(CriterionSchema).min(1),
+  bindings: external_exports.array(Binding),
+  execution: Execution,
+  artifacts: external_exports.array(ArtifactSchema).max(50),
+  omissions: external_exports.array(external_exports.strictObject({ id: Id, reason: Text })).max(50),
+  runHash: Hash
+});
+var RecordsSchema = external_exports.strictObject({
+  schemaVersion: external_exports.literal("1.0"),
+  runs: external_exports.array(RunSchema).max(2e3)
+});
+var VerificationSchema = external_exports.strictObject({
+  plan: PlanSchema,
+  runs: RecordsSchema.shape.runs,
+  attachmentIssues: external_exports.array(
+    external_exports.strictObject({
+      runId: external_exports.uuid(),
+      artifact: Id,
+      status: external_exports.enum(["missing", "mismatch"])
+    })
+  )
+});
+
+// src/verification/plan.ts
+function unique(ids, label) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const id of ids) {
+    if (seen.has(id)) throw new Error(`Duplicate ${label} ${id}`);
+    seen.add(id);
+  }
+}
+function criteriaOf(plan) {
+  return [...plan.acceptance.criteria, ...plan.postHoc];
+}
+function validateScenario(s, keys) {
+  unique(s.criteria, "scenario reference");
+  unique(
+    s.required.map((r) => r.id),
+    "artifact"
+  );
+  for (const id of s.criteria)
+    if (!keys.has(id)) throw new Error(`Unknown criterion ${id}`);
+  for (const r of s.required) {
+    if (r.criteria) {
+      unique(r.criteria, "artifact criterion");
+      if (r.criteria.some((id) => !s.criteria.includes(id)))
+        throw new Error("Unknown artifact criterion");
+    }
+    if (r.kind === "csv" !== (r.header !== void 0))
+      throw new Error(`Specify header true or false for CSV only: ${r.id}`);
+    if ((r.phase === "before-change" || r.phase === "after-change") && !r.revision)
+      throw new Error(`Missing revision for ${r.id}`);
+  }
+  for (const check2 of s.checks) {
+    const req = s.required.find((r) => r.id === check2.artifact);
+    if (!s.criteria.includes(check2.criterion) || !req || req.criteria && !req.criteria.includes(check2.criterion) || !["csv", "json"].includes(req.kind))
+      throw new Error(`Invalid comparison target in ${s.id}`);
+    if (req.kind === "csv" && (check2.arrayKey !== void 0 || !req.header && check2.kind === "ids"))
+      throw new Error("CSV ID checks require headers and no arrayKey");
+    if (check2.kind === "ids") unique(check2.expected, "expected ID");
+  }
+}
+function parsePlan(raw) {
+  const plan = PlanSchema.parse(raw);
+  for (const snapshot of [plan.acceptance, plan.acceptance.baseline]) {
+    if (!snapshot) continue;
+    if (hashDocument(snapshot.criteria) !== snapshot.hash)
+      throw new Error("Acceptance hash mismatch. Re-extract the conditions.");
+    unique(
+      snapshot.criteria.map((c) => c.id),
+      "criterion"
+    );
+  }
+  const criteria = criteriaOf(plan);
+  const ids = criteria.map((c) => c.id);
+  unique(ids, "criterion");
+  unique(
+    plan.bindings.map((b) => b.criterion),
+    "binding"
+  );
+  const keys = new Set(ids);
+  if (plan.bindings.length !== ids.length || plan.bindings.some((b) => !keys.has(b.criterion)))
+    throw new Error("Bind each criterion to exactly one intent");
+  unique(
+    plan.scenarios.map((s) => s.id),
+    "scenario"
+  );
+  const byId = new Map(criteria.map((c) => [c.id, c]));
+  const covered = /* @__PURE__ */ new Set();
+  for (const scenario of plan.scenarios) {
+    validateScenario(scenario, keys);
+    for (const check2 of scenario.checks) {
+      const condition = byId.get(check2.criterion);
+      if (!condition || (check2.expectation ?? 0) > condition.and.length)
+        throw new Error("Invalid expectation index");
+    }
+    for (const id of scenario.criteria) covered.add(id);
+  }
+  for (const id of ids)
+    if (!covered.has(id)) throw new Error(`Missing scenario for ${id}`);
+  return plan;
+}
+function scopeOf(plan, scenario) {
+  const keys = new Set(scenario.criteria);
+  return {
+    packetHash: plan.packetHash,
+    scenario,
+    criteria: criteriaOf(plan).filter((c) => keys.has(c.id)),
+    bindings: plan.bindings.filter((b) => keys.has(b.criterion))
+  };
+}
+function isCurrent(plan, run) {
+  const scenario = plan.scenarios.find((s) => s.id === run.scenario.id);
+  if (!scenario) return false;
+  const { packetHash, criteria, bindings } = run;
+  return hashDocument(scopeOf(plan, scenario)) === hashDocument({ packetHash, scenario: run.scenario, criteria, bindings });
+}
+function sealRun(record2) {
+  const { runHash: _, ...normalized } = RunSchema.parse({
+    ...record2,
+    runHash: "0".repeat(64)
+  });
+  return { ...normalized, runHash: hashDocument(normalized) };
+}
+function createRun(plan, scenario, execution) {
+  return sealRun({
+    id: randomUUID(),
+    recordedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    planHash: hashDocument(plan),
+    ...scopeOf(plan, scenario),
+    execution,
+    artifacts: [],
+    omissions: []
+  });
+}
+function validateRuns(runs) {
+  if (runs.length > 2e3) throw new Error("Too many verification runs");
+  unique(
+    runs.map((r) => r.id),
+    "run"
+  );
+  let total = 0;
+  for (const run of runs) {
+    const { runHash, ...record2 } = run;
+    if (hashDocument(record2) !== runHash)
+      throw new Error(`Run hash mismatch for ${run.id}`);
+    unique(
+      run.criteria.map((c) => c.id),
+      "recorded criterion"
+    );
+    unique(
+      run.bindings.map((b) => b.criterion),
+      "recorded binding"
+    );
+    const keys = new Set(run.criteria.map((c) => c.id));
+    validateScenario(run.scenario, keys);
+    if (keys.size !== run.scenario.criteria.length || run.bindings.length !== keys.size || run.bindings.some((b) => !keys.has(b.criterion)))
+      throw new Error(`Invalid run scope ${run.id}`);
+    const evidence = [...run.artifacts, ...run.omissions];
+    unique(
+      evidence.map((a) => a.id),
+      "artifact record"
+    );
+    if (evidence.some((a) => !run.scenario.required.some((r) => r.id === a.id)))
+      throw new Error(`Unknown artifact in ${run.id}`);
+    if (run.artifacts.length && "reason" in run.execution)
+      throw new Error("Unexecuted scenario cannot have results");
+    for (const artifact of run.artifacts) total += artifact.size;
+    if (total > MAX_TOTAL)
+      throw new Error("Combined attachments exceed 64 MiB");
+  }
+}
+function verifyPacketDigest(packet) {
+  const { generatedAt: _, packetHash, ...payload } = packet;
+  if (createHash2("sha256").update(JSON.stringify(payload)).digest("hex") !== packetHash)
+    throw new Error(
+      "DiffPacket contents do not match packetHash. Re-extract the diff."
+    );
+}
+function validateVerification(packet, brief, v) {
+  verifyPacketDigest(packet);
+  const plan = parsePlan(v.plan);
+  if (plan.packetHash !== packet.packetHash)
+    throw new Error("Plan packetHash mismatch");
+  validateRuns(v.runs);
+  const intents = new Set(brief.intents.map((i) => i.id));
+  const files = new Map(packet.files.map((f) => [f.path, f]));
+  for (const b of plan.bindings) {
+    if (!intents.has(b.intentId))
+      throw new Error(`Unknown intent ${b.intentId}`);
+    for (const a of b.anchors ?? []) {
+      const file2 = files.get(a.path);
+      if (!file2 || file2.category === "mechanical")
+        throw new Error(`Unknown or omitted anchor ${a.path}`);
+      if (a.side && a.line) {
+        const lines = collectFileIndex(file2);
+        if (!(a.side === "new" ? lines.newLines : lines.oldLines).has(a.line))
+          throw new Error(`Invalid line anchor ${a.path}`);
+      }
+    }
+  }
+  const seen = new Set(
+    v.runs.filter((r) => isCurrent(plan, r)).map((r) => r.scenario.id)
+  );
+  for (const s of plan.scenarios)
+    if (!seen.has(s.id))
+      throw new Error(`Missing current run or not-run reason for ${s.id}`);
+}
+
+// src/acceptance/acceptance.ts
+function parseAcceptance(text, document) {
+  const front = parseFrontmatter(text);
+  if (front.fields.schema_version !== "1.0" || !front.fields.id || !front.fields.title)
+    throw new Error(`Expected schema_version 1.0, id and title in ${document}`);
+  const header = text.split(/\r\n?|\n/).slice(1, front.bodyStartLine - 2);
+  unique(
+    header.flatMap((line) => {
+      const key = /^([A-Za-z0-9_-]+)\s*:/.exec(line)?.[1];
+      return key ? [key] : [];
+    }),
+    "frontmatter field"
+  );
+  const criteria = [];
+  const intents = [];
+  let intent;
+  let intentTitle;
+  let current;
+  let and = [];
+  function finish() {
+    if (!current) return;
+    const parsed = CriterionSchema.safeParse({
+      ...current,
+      document,
+      intent,
+      intentTitle,
+      and
+    });
+    if (!parsed.success)
+      throw new Error(
+        "Invalid " + document + " " + current.id + " field " + parsed.error.issues[0]?.path.join(".")
+      );
+    criteria.push(parsed.data);
+    current = void 0;
+    and = [];
+  }
+  for (const [index, line] of front.body.split("\n").entries()) {
+    const trimmed = line.trim();
+    if (!trimmed || /^#\s/.test(trimmed)) continue;
+    const where = `${document}:${front.bodyStartLine + index}`;
+    const section = /^##\s+(\S+)\s+(.+)$/.exec(trimmed);
+    if (section) {
+      finish();
+      if (intent && !criteria.some((c) => c.intent === intent))
+        throw new Error(`Empty intent ${intent}`);
+      intent = section[1];
+      intentTitle = section[2];
+      if (intent) intents.push(intent);
+      continue;
+    }
+    const heading = /^###\s+(AC-[0-9]+)\s+(.+)$/.exec(trimmed);
+    if (heading && intent) {
+      finish();
+      current = {
+        id: `${front.fields.id}/${heading[1]}`,
+        title: heading[2] ?? ""
+      };
+      continue;
+    }
+    const field = /^-\s+(Given|When|Then|And|Source|Reference):\s*(.+)$/.exec(
+      trimmed
+    );
+    if (!current || !field?.[1] || !field[2])
+      throw new Error(`Invalid acceptance entry ${where}`);
+    const key = field[1] === "Then" ? "expected" : field[1].toLowerCase();
+    if (key === "and") and.push(field[2]);
+    else {
+      if (Object.hasOwn(current, key))
+        throw new Error(`Duplicate ${key} at ${where}`);
+      current[key] = field[2];
+    }
+  }
+  finish();
+  if (!criteria.length || !criteria.some((c) => c.intent === intent))
+    throw new Error(`Missing criteria in ${document}`);
+  unique(intents, "intent");
+  unique(
+    criteria.map((c) => c.id),
+    "criterion"
+  );
+  return criteria;
+}
+function within(root, path) {
+  const rel = relative(root, path);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
+}
+function local(path, root) {
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.size > MiB || root && !within(realpathSync(root), realpathSync(path)))
+    throw new Error(`Invalid acceptance path or size ${basename(path)}`);
+  return readFileSync2(path, "utf8");
+}
+function extractPlan(packet, options) {
+  const git = (args) => execFileSync("git", args, {
+    cwd: options.cwd,
+    encoding: "utf8",
+    timeout: 15e3,
+    maxBuffer: MiB,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  const root = git(["rev-parse", "--show-toplevel"]).trim();
+  const docs = /* @__PURE__ */ new Map();
+  const explicit = (path, limit) => {
+    const full = resolve(options.cwd, path);
+    const key = within(root, full) ? relative(root, full) : basename(full);
+    if (docs.has(key)) throw new Error(`Duplicate acceptance document ${key}`);
+    docs.set(key, local(full, limit));
+  };
+  if (options.acceptance?.length) {
+    for (const path of options.acceptance) explicit(path);
+  } else if (options.designDoc) {
+    const design = resolve(options.cwd, options.designDoc);
+    const limit = within(root, design) ? root : dirname2(design);
+    const sections = parseH2Sections(local(design)).filter(
+      (s) => [
+        "\u5B8C\u4E86\u6761\u4EF6\u3068\u691C\u8A3C",
+        "acceptance criteria",
+        "acceptance criteria and verification"
+      ].includes(s.normalized)
+    );
+    const paths = new Set(
+      sections.flatMap((s) => extractRelativeMarkdownLinks(s.body)).map((l) => l.path).filter((p) => p.endsWith(".acceptance.md"))
+    );
+    if (!paths.size)
+      throw new Error(
+        "Missing .acceptance.md link in the design document verification section"
+      );
+    for (const path of paths) explicit(resolve(dirname2(design), path), limit);
+  } else {
+    for (const file2 of packet.files) {
+      if (!file2.path.endsWith(".acceptance.md") || file2.status === "deleted")
+        continue;
+      if (packet.includeWorkingTree) explicit(resolve(root, file2.path), root);
+      else
+        docs.set(
+          file2.path,
+          git(["cat-file", "blob", `${packet.headCommit}:${file2.path}`])
+        );
+    }
+  }
+  const criteria = [];
+  const ids = [];
+  for (const [name, text] of docs) {
+    const parsed = parseAcceptance(text, name);
+    ids.push(parsed[0]?.id.split("/")[0] ?? "");
+    criteria.push(...parsed);
+  }
+  unique(ids, "document");
+  let baseline;
+  if (options.baseline) {
+    const raw = readJsonFile(resolve(options.baseline));
+    const previous = AcceptanceSchema.parse(
+      raw && typeof raw === "object" && "acceptance" in raw ? raw.acceptance : raw
+    );
+    if (previous.hash !== hashDocument(previous.criteria))
+      throw new Error("Invalid acceptance baseline hash");
+    baseline = { criteria: previous.criteria, hash: previous.hash };
+  }
+  return {
+    schemaVersion: "1.0",
+    packetHash: packet.packetHash,
+    acceptance: {
+      criteria,
+      hash: hashDocument(criteria),
+      ...baseline ? { baseline } : {}
+    },
+    postHoc: [],
+    bindings: criteria.map((c) => ({ criterion: c.id, intentId: c.intent })),
+    scenarios: []
+  };
+}
 
 // src/domain/packet-schema.ts
 var DiffLineSchema = external_exports.discriminatedUnion("kind", [
@@ -19972,6 +20849,7 @@ var ReviewSchema = external_exports.object({
   schemaVersion: external_exports.literal("2.0"),
   packetHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
   briefHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  verificationHash: external_exports.string().regex(/^[0-9a-f]{64}$/).optional(),
   verdict: VerdictSchema,
   overview: NonEmptyString,
   intentJudgments: external_exports.array(IntentJudgmentSchema).min(1),
@@ -19984,130 +20862,79 @@ function getReviewJsonSchema() {
   return external_exports.toJSONSchema(ReviewSchema);
 }
 
-// src/domain/bundle-schema.ts
-var BUNDLE_GZIP_THRESHOLD_BYTES = 256 * 1024;
-var MAX_DECOMPRESSED_BUNDLE_BYTES = 256 * 1024 * 1024;
-var HtmlBundleSchema = external_exports.object({
-  schemaVersion: external_exports.literal("2.0"),
-  packet: DiffPacketSchema,
-  brief: AuthorBriefSchema,
-  briefHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
-  review: ReviewSchema.optional()
-});
-var BundleExtractionError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "BundleExtractionError";
-  }
-};
-var BUNDLE_SCRIPT_REGEX = /<script\b([^>]*\bid=["']intent-diff-bundle["'][^>]*)>([\s\S]*?)<\/script>/i;
-var DATA_ENCODING_REGEX = /\bdata-encoding\s*=\s*["']([^"']+)["']/i;
-var BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
-function escapeJsonStringForScriptTag(rawJson) {
-  return rawJson.replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+// src/verification/observations.ts
+function indexRuns(v) {
+  const current = new Set(v.runs.filter((run) => isCurrent(v.plan, run)));
+  const latest = new Map([...current].map((run) => [run.scenario.id, run]));
+  return { current, latest };
 }
-function encodeBundleScriptTag(bundle, gzipThresholdBytes = BUNDLE_GZIP_THRESHOLD_BYTES) {
-  const rawJson = JSON.stringify(bundle);
-  if (Buffer.byteLength(rawJson, "utf8") <= gzipThresholdBytes) {
-    return `<script id="intent-diff-bundle" type="application/json">${escapeJsonStringForScriptTag(rawJson)}</script>`;
-  }
-  const compressed = gzipSync(Buffer.from(rawJson, "utf8"), { level: 6 });
-  const base643 = compressed.toString("base64");
-  return `<script id="intent-diff-bundle" type="application/octet-stream" data-encoding="gzip-base64">${base643}</script>`;
-}
-function extractBundleFromHtml(html) {
-  const match = BUNDLE_SCRIPT_REGEX.exec(html);
-  const attrs = match?.[1];
-  const body = match?.[2];
-  if (attrs === void 0 || body === void 0) {
-    throw new BundleExtractionError(
-      'HTML does not contain an embedded <script id="intent-diff-bundle"> payload.'
+function observations(v, run, id) {
+  const e = run.execution;
+  const status = e.kind === "command" ? e.status : e.kind;
+  const unknown2 = e.kind === "command" && (e.before !== run.packetHash || e.after !== run.packetHash || e.planAfter !== run.planHash);
+  const gaps = [];
+  const observed = [];
+  const compared = /* @__PURE__ */ new Set();
+  const totals = e.kind === "command" && e.tests ? [e.tests] : [];
+  for (const req of run.scenario.required) {
+    if (req.criteria && !req.criteria.includes(id)) continue;
+    const a = run.artifacts.find((a2) => a2.id === req.id);
+    const issue2 = v.attachmentIssues.find(
+      (i) => i.runId === run.id && i.artifact === req.id
     );
-  }
-  const encodingMatch = DATA_ENCODING_REGEX.exec(attrs);
-  const encoding = encodingMatch?.[1]?.toLowerCase();
-  let rawJson;
-  if (encoding === void 0) {
-    rawJson = body;
-  } else if (encoding === "gzip-base64") {
-    const cleaned = body.replaceAll(/\s+/g, "");
-    if (cleaned.length === 0 || cleaned.length % 4 !== 0 || !BASE64_REGEX.test(cleaned)) {
-      throw new BundleExtractionError(
-        "Invalid base64 payload inside gzip-base64 intent-diff-bundle script tag."
-      );
-    }
-    try {
-      const compressed = Buffer.from(cleaned, "base64");
-      const decompressed = gunzipSync(compressed, {
-        maxOutputLength: MAX_DECOMPRESSED_BUNDLE_BYTES
+    const { label } = req;
+    if (!a || issue2 || a.analysis.error) {
+      gaps.push({
+        label,
+        reason: issue2?.status ?? a?.analysis.error ?? run.omissions.find((o) => o.id === req.id)?.reason ?? "not-collected"
       });
-      rawJson = decompressed.toString("utf8");
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new BundleExtractionError(
-        `Failed to decompress gzip-base64 intent-diff-bundle payload: ${detail}`
-      );
+      continue;
     }
-  } else {
-    throw new BundleExtractionError(
-      `Unsupported intent-diff-bundle encoding "${encoding}".`
-    );
-  }
-  let parsedJson;
-  try {
-    parsedJson = JSON.parse(rawJson);
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new BundleExtractionError(
-      `Invalid JSON inside intent-diff-bundle script tag: ${detail}`
-    );
-  }
-  const parsed = HtmlBundleSchema.safeParse(parsedJson);
-  if (!parsed.success) {
-    const first = parsed.error.issues[0];
-    const loc = first && first.path.length > 0 ? first.path.join(".") : "$";
-    throw new BundleExtractionError(
-      `Invalid v2 bundle schema at ${loc}: ${first?.message ?? "unknown error"}`
-    );
-  }
-  const bundle = parsed.data;
-  const actualBriefHash = computeBriefHash(bundle.brief);
-  if (actualBriefHash !== bundle.briefHash) {
-    throw new BundleExtractionError(
-      `Embedded briefHash mismatch: expected "${actualBriefHash}", found "${bundle.briefHash}".`
-    );
-  }
-  if (bundle.brief.packetHash !== bundle.packet.packetHash) {
-    throw new BundleExtractionError(
-      `Embedded brief packetHash "${bundle.brief.packetHash}" does not match packet "${bundle.packet.packetHash}".`
-    );
-  }
-  return bundle;
-}
-
-// src/domain/file-helpers.ts
-function isNonMechanicalFile(file2) {
-  return file2.category !== "mechanical" && !file2.isBinary;
-}
-function requiresFileExplanation(file2) {
-  return file2.category === "code" && !file2.contentOmitted && file2.hunks.length > 0;
-}
-function collectFileIndex(file2) {
-  const hunkIds = /* @__PURE__ */ new Set();
-  const oldLines = /* @__PURE__ */ new Set();
-  const newLines = /* @__PURE__ */ new Set();
-  for (const hunk of file2.hunks) {
-    hunkIds.add(hunk.hunkId);
-    for (const line of hunk.lines) {
-      if (line.oldLine !== null) {
-        oldLines.add(line.oldLine);
+    if (a.analysis.tests) totals.push(a.analysis.tests);
+    const results = a.analysis.results ?? [];
+    for (const result of results) {
+      const check2 = run.scenario.checks[result.index];
+      if (!check2 || check2.criterion !== id) continue;
+      if (result.error || result.matches === void 0 || result.actual === void 0) {
+        gaps.push({ label, reason: result.error ?? "not-compared" });
+        continue;
       }
-      if (line.newLine !== null) {
-        newLines.add(line.newLine);
-      }
+      compared.add(check2.expectation ?? 0);
+      observed.push({
+        label,
+        check: check2,
+        actual: result.actual,
+        matches: result.matches
+      });
     }
+    if (a.analysis.rows !== void 0 && !results.length)
+      observed.push({ label, actual: a.analysis.rows });
   }
-  return { hunkIds, oldLines, newLines };
+  const condition = run.criteria.find((c) => c.id === id);
+  const complete = condition && compared.size === 1 + condition.and.length;
+  function outcome() {
+    if (unknown2) return "unknown-target";
+    if (observed.some((o) => o.matches === false)) return "mismatch";
+    if (status !== "completed" && status !== "imported") return status;
+    if (totals.some((t) => t.fail || t.cancelled)) return "tests-failed";
+    if (gaps.length) return "missing";
+    if (complete) return "matched";
+    return compared.size ? "partial" : "manual";
+  }
+  return { status, unknown: unknown2, observed, compared, gaps, outcome: outcome() };
+}
+function reviewScope(v) {
+  const { current, latest } = indexRuns(v);
+  return v.runs.map((run) => ({
+    runId: run.id,
+    scenarioId: run.scenario.id,
+    currentPlan: current.has(run),
+    latestForScenario: latest.get(run.scenario.id) === run,
+    criteria: run.criteria.map((c) => {
+      const { outcome, gaps, compared } = observations(v, run, c.id);
+      return { id: c.id, outcome, gaps, comparedExpectations: [...compared] };
+    })
+  }));
 }
 
 // src/domain/worksheet.ts
@@ -20146,7 +20973,7 @@ function formatLineRanges(lines) {
   ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
   return ranges.join(", ");
 }
-function generateBriefWorksheet(packet) {
+function generateBriefWorksheet(packet, acceptance) {
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
   const omittedMechanicalFiles = packet.files.filter((f) => !isNonMechanicalFile(f)).map((f) => f.path);
   const files = nonMechanicalFiles.map((file2) => {
@@ -20189,6 +21016,7 @@ function generateBriefWorksheet(packet) {
       "Use exact line numbers from validOldLines / validNewLines when anchoring annotations or evidence."
     ],
     files,
+    ...acceptance ? { acceptance } : {},
     omittedMechanicalFiles,
     skeleton: {
       schemaVersion: "2.0",
@@ -20219,7 +21047,7 @@ function generateBriefWorksheet(packet) {
     }
   };
 }
-function generateReviewWorksheet(packet, brief, briefHash) {
+function generateReviewWorksheet(packet, brief, briefHash, verificationHash, verification) {
   const nonMechanicalFiles = packet.files.filter(isNonMechanicalFile);
   const fileLineRanges = nonMechanicalFiles.map((file2) => {
     const { oldLines, newLines } = collectFileIndex(file2);
@@ -20235,7 +21063,11 @@ function generateReviewWorksheet(packet, brief, briefHash) {
     schemaVersion: "2.0",
     packetHash: packet.packetHash,
     briefHash,
+    ...verification ? { executionScope: reviewScope(verification) } : {},
     checklist: [
+      ...verificationHash ? [
+        "Check each AC source, expected vs observed facts, prior failures, unavailable evidence and limitations. Never run attachments."
+      ] : [],
       "Evaluate all 6 fixed rubric aspects independently against the actual diff (and read-only nearby files if repo is present).",
       "Cross-check every author annotation, decision, and verification claim against the actual code (author-claim-consistency).",
       "Judge every stated intent in intentJudgments (aligned | partial | drift | unverified) and assign risk severity to every group in groupRisks.",
@@ -20267,6 +21099,7 @@ function generateReviewWorksheet(packet, brief, briefHash) {
       schemaVersion: "2.0",
       packetHash: packet.packetHash,
       briefHash,
+      ...verificationHash ? { verificationHash } : {},
       verdict: "ready",
       overview: "<1-3 sentences summarizing independent review findings>",
       intentJudgments: brief.intents.map((i) => ({
@@ -20587,7 +21420,7 @@ function validateAuthorBrief(packet, rawBrief) {
   }
   return { ok: true, brief };
 }
-function validateIndependentReview(packet, brief, briefHash, rawReview) {
+function validateIndependentReview(packet, brief, briefHash, rawReview, verificationHash) {
   const parsed = ReviewSchema.safeParse(rawReview);
   if (!parsed.success) {
     const issues2 = parsed.error.issues.map((issue2) => ({
@@ -20605,6 +21438,14 @@ function validateIndependentReview(packet, brief, briefHash, rawReview) {
       path: "packetHash",
       message: `Review packetHash "${review.packetHash}" does not match packet "${packet.packetHash}".`,
       hint: `Expected packetHash: ${packet.packetHash}`
+    });
+  }
+  if (review.verificationHash !== verificationHash) {
+    issues.push({
+      code: "VERIFICATION_HASH_MISMATCH",
+      path: "verificationHash",
+      message: "Review does not target the current conditions, runs and attachments.",
+      hint: "Unpack the current report and review the new evidence."
     });
   }
   if (review.briefHash !== briefHash) {
@@ -20766,75 +21607,13 @@ function validateIndependentReview(packet, brief, briefHash, rawReview) {
   return { ok: true, review };
 }
 
-// src/infra/fs.ts
-import { randomBytes } from "node:crypto";
-import {
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync
-} from "node:fs";
-import { dirname, join } from "node:path";
-var FileSystemError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "FileSystemError";
-  }
-};
-function readTextFile(filePath) {
-  try {
-    return readFileSync(filePath, "utf8");
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new FileSystemError(`Failed to read "${filePath}": ${detail}`);
-  }
-}
-function readJsonFile(filePath) {
-  const raw = readTextFile(filePath);
-  try {
-    return JSON.parse(raw);
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new FileSystemError(`Invalid JSON in "${filePath}": ${detail}`);
-  }
-}
-function writeTextFile(filePath, content) {
-  try {
-    mkdirSync(dirname(filePath), { recursive: true });
-    writeFileSync(filePath, content, "utf8");
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new FileSystemError(`Failed to write "${filePath}": ${detail}`);
-  }
-}
-function writeTextFileAtomic(filePath, content) {
-  const dir = dirname(filePath);
-  const rand = randomBytes(6).toString("hex");
-  const tempPath = join(dir, `.intent-diff-tmp-${process.pid}-${rand}`);
-  try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(tempPath, content, { encoding: "utf8", flag: "wx" });
-    renameSync(tempPath, filePath);
-  } catch (err) {
-    try {
-      unlinkSync(tempPath);
-    } catch {
-    }
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new FileSystemError(
-      `Failed to atomically write "${filePath}": ${detail}`
-    );
-  }
-}
-
 // src/infra/git.ts
-import { execFileSync } from "node:child_process";
+import { execFileSync as execFileSync2 } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename as basename2 } from "node:path";
 
 // src/domain/diff-parser.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 
 // src/domain/file-classifier.ts
 var LOCKFILE_BASENAMES = /* @__PURE__ */ new Set([
@@ -20872,28 +21651,28 @@ function getBasename(filePath) {
   const slashIndex = filePath.lastIndexOf("/");
   return slashIndex === -1 ? filePath : filePath.slice(slashIndex + 1);
 }
-function isGeneratedOrSnapshot(normalizedPath, basename2) {
+function isGeneratedOrSnapshot(normalizedPath, basename4) {
   for (const prefix of GENERATED_DIR_PREFIXES) {
     if (normalizedPath.startsWith(prefix) || normalizedPath.includes(`/${prefix}`)) {
       return true;
     }
   }
   for (const suffix of GENERATED_SUFFIXES) {
-    if (basename2.endsWith(suffix)) {
+    if (basename4.endsWith(suffix)) {
       return true;
     }
   }
-  return basename2.includes(".generated.") || basename2.includes(".gen.");
+  return basename4.includes(".generated.") || basename4.includes(".gen.");
 }
-function isDocumentation(basename2) {
-  const lower = basename2.toLowerCase();
+function isDocumentation(basename4) {
+  const lower = basename4.toLowerCase();
   for (const ext of DOC_EXTENSIONS) {
     if (lower.endsWith(ext)) {
       return true;
     }
   }
-  const dotIndex = basename2.indexOf(".");
-  const stem = dotIndex === -1 ? basename2 : basename2.slice(0, dotIndex);
+  const dotIndex = basename4.indexOf(".");
+  const stem = dotIndex === -1 ? basename4 : basename4.slice(0, dotIndex);
   return DOC_BASENAMES.has(stem.toUpperCase());
 }
 function classifyFile(input2) {
@@ -20901,14 +21680,14 @@ function classifyFile(input2) {
     return { category: "mechanical", reason: "binary" };
   }
   const normalizedPath = input2.path.replaceAll("\\", "/");
-  const basename2 = getBasename(normalizedPath);
-  if (LOCKFILE_BASENAMES.has(basename2)) {
+  const basename4 = getBasename(normalizedPath);
+  if (LOCKFILE_BASENAMES.has(basename4)) {
     return { category: "mechanical", reason: "lockfile" };
   }
-  if (isGeneratedOrSnapshot(normalizedPath, basename2)) {
+  if (isGeneratedOrSnapshot(normalizedPath, basename4)) {
     return { category: "mechanical", reason: "generated-or-snapshot" };
   }
-  if (isDocumentation(basename2)) {
+  if (isDocumentation(basename4)) {
     return { category: "doc", reason: "documentation" };
   }
   return { category: "code", reason: "source-code" };
@@ -20936,11 +21715,11 @@ function parseDiffGitHeader(line) {
       };
     }
   }
-  const sep = rest.indexOf(" b/");
-  if (sep !== -1 && rest.startsWith("a/")) {
+  const sep3 = rest.indexOf(" b/");
+  if (sep3 !== -1 && rest.startsWith("a/")) {
     return {
-      aPath: rest.slice(2, sep),
-      bPath: rest.slice(sep + 3)
+      aPath: rest.slice(2, sep3),
+      bPath: rest.slice(sep3 + 3)
     };
   }
   const parts = rest.split(" ");
@@ -21190,7 +21969,7 @@ function buildDiffPacket(input2) {
     stats,
     files
   };
-  const packetHash = createHash2("sha256").update(JSON.stringify(hashPayload)).digest("hex");
+  const packetHash = createHash3("sha256").update(JSON.stringify(hashPayload)).digest("hex");
   return {
     ...hashPayload,
     packetHash,
@@ -21209,7 +21988,7 @@ var MAX_DIFF_BUFFER_BYTES = 50 * 1024 * 1024;
 var GIT_TIMEOUT_MS = 3e4;
 function runGit(cwd, args) {
   try {
-    return execFileSync("git", args, {
+    return execFileSync2("git", args, {
       cwd,
       encoding: "utf8",
       maxBuffer: MAX_DIFF_BUFFER_BYTES,
@@ -21324,7 +22103,7 @@ function extractDiffPacketFromGit(options) {
   const rawDiff = runGit(options.cwd, diffArgs);
   return buildDiffPacket({
     rawDiff,
-    repoName: basename(topLevel),
+    repoName: basename2(topLevel),
     baseRef,
     baseCommit,
     mergeBaseCommit,
@@ -21332,6 +22111,750 @@ function extractDiffPacketFromGit(options) {
     headCommit,
     includeWorkingTree: options.includeWorkingTree
   });
+}
+
+// src/verification/capture.ts
+import { execFileSync as execFileSync3, spawn } from "node:child_process";
+import { existsSync as existsSync4 } from "node:fs";
+import { homedir } from "node:os";
+import { basename as basename3, relative as relative3 } from "node:path";
+
+// src/verification/analyze.ts
+function parseTap(text) {
+  const normalized = text.replaceAll("\r\n", "\n").trim();
+  if (!normalized.startsWith("TAP version 13\n") || /^Bail out!/m.test(normalized))
+    return;
+  const m = /\n1\.\.(\d+)\n# tests (\d+)\n# suites (\d+)\n# pass (\d+)\n# fail (\d+)\n# cancelled (\d+)\n# skipped (\d+)\n# todo (\d+)\n# duration_ms \d+(?:\.\d+)?$/.exec(
+    normalized
+  );
+  if (!m) return;
+  const lines = { pass: 0, failed: 0, skipped: 0, todo: 0 };
+  let top = 0;
+  let suites = 0;
+  let failedSuite = false;
+  let last;
+  for (const line of normalized.split("\n")) {
+    const test = /^( *)(not )?ok (\d+)\b/.exec(line);
+    if (test) {
+      const indent = test[1]?.length ?? 0;
+      if (!indent && Number(test[3]) !== ++top) return;
+      const result = / # SKIP\b/i.test(line) ? "skipped" : / # TODO\b/i.test(line) ? "todo" : test[2] ? "failed" : "pass";
+      lines[result]++;
+      last = { indent, result };
+    } else if (last && /^ +type: 'suite'$/.test(line) && line.indexOf("type:") === last.indent + 2) {
+      if (last.result === "failed") failedSuite = true;
+      lines[last.result]--;
+      suites++;
+      last = void 0;
+    }
+  }
+  if (top !== Number(m[1]) || suites !== Number(m[3])) return;
+  const totals = {
+    tests: Number(m[2]),
+    pass: Number(m[4]),
+    fail: Number(m[5]),
+    cancelled: Number(m[6]),
+    skipped: Number(m[7]),
+    todo: Number(m[8])
+  };
+  if (!Number.isSafeInteger(totals.tests) || failedSuite && lines.failed === 0 || totals.pass !== lines.pass || totals.fail + totals.cancelled !== lines.failed || totals.skipped !== lines.skipped || totals.todo !== lines.todo || totals.tests !== totals.pass + totals.fail + totals.cancelled + totals.skipped + totals.todo)
+    return;
+  return totals;
+}
+function parseCsv(text) {
+  if (!text) throw new Error("Empty CSV");
+  const rows = [];
+  let row = [];
+  let value = "";
+  let state = "field";
+  let cells = 0;
+  function field() {
+    if (++cells > 1e6 || row.length >= 256 || value.length > MiB)
+      throw new Error("CSV exceeds cell limits");
+    row.push(value);
+    value = "";
+    state = "field";
+  }
+  function record2() {
+    field();
+    if (rows.length >= 200001) throw new Error("CSV exceeds row limit");
+    if (rows[0] && row.length !== rows[0].length)
+      throw new Error("Inconsistent CSV column count");
+    rows.push(row);
+    row = [];
+  }
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (state === "quoted") {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          value += '"';
+          i++;
+        } else state = "closed";
+      } else value += c;
+    } else if (c === ",") field();
+    else if (c === "\r" || c === "\n") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      record2();
+    } else if (state === "closed")
+      throw new Error("Trailing characters after quoted CSV field");
+    else if (c === '"') {
+      if (value) throw new Error("Unexpected quote in CSV field");
+      state = "quoted";
+    } else value += c;
+  }
+  if (state === "quoted") throw new Error("Unterminated CSV field");
+  if (!/[\r\n]$/.test(text)) record2();
+  return rows;
+}
+function compare(check2, index, rows, columns) {
+  if (!Array.isArray(rows)) return { index, error: "Expected an array" };
+  if (check2.kind === "count")
+    return {
+      index,
+      actual: rows.length,
+      matches: rows.length === check2.expected
+    };
+  const col = columns?.indexOf(check2.field);
+  if (columns && (col === -1 || columns.lastIndexOf(check2.field) !== col))
+    return { index, error: "Missing or ambiguous column" };
+  const remaining = new Set(check2.expected);
+  let unexpected = 0;
+  for (const row of rows) {
+    const id = col !== void 0 ? row[col] : row && typeof row === "object" && Object.hasOwn(row, check2.field) ? row[check2.field] : void 0;
+    if (typeof id !== "string" && !Number.isSafeInteger(id) || id === "")
+      return { index, error: "Invalid or missing ID" };
+    if (!remaining.delete(String(id))) unexpected++;
+  }
+  return {
+    index,
+    matches: !unexpected && !remaining.size,
+    actual: `\u4E0D\u8DB3 ${remaining.size} \u4EF6 \xB7 \u4F59\u5206\u307E\u305F\u306F\u91CD\u8907 ${unexpected} \u4EF6`
+  };
+}
+var PREVIEW = 64 * 1024;
+function preview(text) {
+  return { text: text.slice(0, PREVIEW), truncated: text.length > PREVIEW };
+}
+function previewJson(text) {
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  let pretty = "";
+  for (const c of text) {
+    if (quoted) {
+      if (!escaped && c === '"') quoted = false;
+      escaped = !escaped && c === "\\";
+      if (pretty.length <= PREVIEW) pretty += c;
+      continue;
+    }
+    if (/\s/.test(c)) continue;
+    if (c === '"') quoted = true;
+    const start = c === "{" || c === "[";
+    const end = c === "}" || c === "]";
+    if (start && ++depth > 128) throw new Error("Excessive JSON depth");
+    if (end) depth--;
+    if (pretty.length > PREVIEW) continue;
+    if (end) pretty += `
+${"  ".repeat(depth)}`;
+    pretty += c;
+    if (start || c === ",") pretty += `
+${"  ".repeat(depth)}`;
+    if (c === ":") pretty += " ";
+  }
+  return preview(pretty);
+}
+function analyze(req, bytes, checks) {
+  if (req.kind === "image" || req.kind === "video") return {};
+  if (bytes.length > 8 * MiB)
+    return { error: "Text exceeds 8 MiB analysis limit" };
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { error: "Expected UTF-8" };
+  }
+  const relevant = checks.map((c, index) => ({ c, index })).filter(({ c }) => c.artifact === req.id);
+  if (req.kind === "csv") {
+    try {
+      const rows = parseCsv(text);
+      const columns = req.header ? rows.shift() : void 0;
+      if (columns && !columns.some((c) => c.trim()))
+        throw new Error("Empty CSV header");
+      const results = relevant.map(
+        ({ c, index }) => compare(c, index, rows, columns)
+      );
+      let budget = PREVIEW;
+      let truncated = rows.length > 100;
+      const clip = (value) => {
+        const part = value.slice(0, Math.min(budget, 512));
+        budget -= part.length;
+        if (part.length < value.length) truncated = true;
+        return part;
+      };
+      const headings = columns?.map(clip);
+      const cells = [];
+      for (const row of rows.slice(0, 100)) {
+        if (budget === 0) {
+          truncated = true;
+          break;
+        }
+        cells.push(row.map(clip));
+      }
+      return {
+        rows: rows.length,
+        ...headings ? { columns: headings } : {},
+        cells,
+        truncated,
+        results
+      };
+    } catch (error62) {
+      return {
+        error: error62 instanceof Error ? error62.message : "Invalid CSV",
+        ...preview(text)
+      };
+    }
+  }
+  if (req.kind === "json") {
+    try {
+      const json2 = JSON.parse(text);
+      const results = relevant.map(({ c, index }) => {
+        const rows = c.arrayKey === void 0 ? json2 : json2 && typeof json2 === "object" && Object.hasOwn(json2, c.arrayKey) ? json2[c.arrayKey] : void 0;
+        return compare(c, index, rows);
+      });
+      return {
+        ...previewJson(text),
+        ...Array.isArray(json2) ? { rows: json2.length } : {},
+        results
+      };
+    } catch {
+      return { error: "Invalid or excessively nested JSON", ...preview(text) };
+    }
+  }
+  if (req.kind === "tap") {
+    const tests = parseTap(text);
+    return {
+      ...preview(text),
+      ...tests ? { tests } : { error: "Incomplete or unsupported Node TAP output" }
+    };
+  }
+  return preview(text);
+}
+
+// src/verification/artifacts.ts
+import { createHash as createHash4 } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  existsSync as existsSync2,
+  fstatSync,
+  lstatSync as lstatSync2,
+  mkdirSync as mkdirSync2,
+  openSync,
+  readFileSync as readFileSync3,
+  realpathSync as realpathSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import { dirname as dirname3, isAbsolute as isAbsolute2, join as join2, relative as relative2, resolve as resolve2, sep as sep2 } from "node:path";
+function containsSensitive(text) {
+  return /-----BEGIN [^\n]*PRIVATE KEY-----|(?:bearer|basic)\s+[\w+/.=-]{8,}|\b(?:password|passwd|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization|cookie|set-cookie)["']?\s*[:=]\s*\S|\b(?:gh[pousr]_|sk-|AKIA)[\w-]{12,}|[\w.+-]@[\w.-]{1,255}\.[a-z]{2,}|https?:\/\/[^/\s]+:[^/\s]+@/i.test(
+    text
+  );
+}
+function safeLabel(label) {
+  if (!label.trim() || containsSensitive(label))
+    throw new Error(
+      "Empty or potentially sensitive metadata. Use a safe test label."
+    );
+  return label;
+}
+function digest(bytes) {
+  return createHash4("sha256").update(bytes).digest("hex");
+}
+function extension(req, bytes) {
+  const sig = (s, at = 0) => bytes.subarray(at, at + s.length).toString("latin1") === s;
+  if (req.kind === "image") {
+    if (sig("\x89PNG\r\n\n") && sig("IHDR", 12) && bytes.length >= 33)
+      return "png";
+    if (sig("\xFF\xD8\xFF") && bytes.length >= 12) return "jpg";
+    if (sig("RIFF") && sig("WEBP", 8) && bytes.length >= 20) return "webp";
+    throw new Error("Expected PNG, JPEG or WebP image");
+  }
+  if (req.kind === "video") {
+    if (sig("E\xDF\xA3") && bytes.subarray(0, 128).includes("webm"))
+      return "webm";
+    if (sig("ftyp", 4) && bytes.length >= 24) return "mp4";
+    throw new Error("Expected WebM or MP4 video");
+  }
+  if (bytes.includes(0)) throw new Error("Binary content in text attachment");
+  if (containsSensitive(bytes.toString("utf8")))
+    throw new Error(
+      "Potentially sensitive attachment. Exclude it and record the reason."
+    );
+  return req.kind === "json" || req.kind === "csv" ? req.kind : "txt";
+}
+function assetPath(run, a) {
+  return `intent-diff-assets/${run.id}/${a.sha256}.${a.extension}`;
+}
+function safeRead(root, path) {
+  if (isAbsolute2(path) || !path || path.split(/[\\/]/).includes(".."))
+    throw new Error("Expected a path within the artifact root");
+  const base = realpathSync2(root);
+  const absolute = resolve2(base, path);
+  const rel = relative2(base, absolute);
+  if (!rel || rel === ".." || rel.startsWith(`..${sep2}`) || isAbsolute2(rel) || realpathSync2(absolute) !== absolute)
+    throw new Error("Unsafe artifact path or symlink");
+  if (!lstatSync2(absolute).isFile()) throw new Error("Expected a regular file");
+  const fd = openSync(absolute, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_FILE)
+      throw new Error("Artifact exceeds 32 MiB or is not a regular file");
+    const bytes = readFileSync3(fd);
+    if (bytes.length !== stat.size)
+      throw new Error("File changed while reading");
+    return bytes;
+  } finally {
+    closeSync(fd);
+  }
+}
+function importArtifact(root, path, req, run, source) {
+  const bytes = safeRead(root, path);
+  const artifact = {
+    id: req.id,
+    source: safeLabel(source),
+    recordedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    size: bytes.length,
+    sha256: digest(bytes),
+    extension: extension(req, bytes),
+    analysis: analyze(req, bytes, run.scenario.checks),
+    ...bytes.length <= INLINE_LIMIT ? { data: bytes.toString("base64") } : {}
+  };
+  return { artifact, bytes };
+}
+function publish(root, run, a, bytes) {
+  mkdirSync2(root, { recursive: true });
+  const base = realpathSync2(root);
+  for (const sub of [
+    "intent-diff-assets",
+    join2("intent-diff-assets", run.id)
+  ]) {
+    const path = join2(base, sub);
+    if (!existsSync2(path)) mkdirSync2(path, { mode: 448 });
+    if (!lstatSync2(path).isDirectory() || realpathSync2(path) !== path)
+      throw new Error("Unsafe attachment directory");
+  }
+  const rel = assetPath(run, a);
+  const dest = join2(base, rel);
+  if (existsSync2(dest)) {
+    if (digest(safeRead(base, rel)) !== a.sha256)
+      throw new Error("Refusing to replace a different attachment");
+    return;
+  }
+  writeFileSync2(dest, bytes, { flag: "wx", mode: 384 });
+  if (digest(safeRead(base, rel)) !== a.sha256)
+    throw new Error("Attachment integrity check failed");
+}
+function inspectAttachments(runs, sourceFile, destination) {
+  const issues = [];
+  const root = dirname3(resolve2(sourceFile));
+  for (const run of runs) {
+    for (const a of run.artifacts) {
+      const req = run.scenario.required.find((r) => r.id === a.id);
+      if (!req) throw new Error("Unexpected attachment");
+      let bytes;
+      if (a.data !== void 0) {
+        bytes = Buffer.from(a.data, "base64");
+        if (bytes.toString("base64") !== a.data || bytes.length !== a.size || digest(bytes) !== a.sha256)
+          throw new Error("Embedded attachment hash mismatch");
+      } else {
+        try {
+          bytes = safeRead(root, assetPath(run, a));
+        } catch (err) {
+          const missing = err instanceof Error && "code" in err && err.code === "ENOENT";
+          if (!missing) throw err;
+          issues.push({ runId: run.id, artifact: a.id, status: "missing" });
+          continue;
+        }
+        if (bytes.length !== a.size || digest(bytes) !== a.sha256) {
+          issues.push({ runId: run.id, artifact: a.id, status: "mismatch" });
+          continue;
+        }
+      }
+      if (extension(req, bytes) !== a.extension || hashDocument(analyze(req, bytes, run.scenario.checks)) !== hashDocument(a.analysis))
+        throw new Error(`Attachment analysis mismatch for ${a.id}`);
+      if (destination && (destination.includeInline || a.data === void 0))
+        publish(destination.root, run, a, bytes);
+    }
+  }
+  return issues;
+}
+
+// src/verification/records.ts
+import { existsSync as existsSync3, statSync } from "node:fs";
+import { dirname as dirname4, resolve as resolve3 } from "node:path";
+function readPlan(path) {
+  if (statSync(path).size > MAX_METADATA)
+    throw new Error("Plan exceeds 16 MiB");
+  return parsePlan(readJsonFile(path));
+}
+function readRuns(path) {
+  if (statSync(path).size > MAX_TOTAL + MAX_METADATA)
+    throw new Error("Verification data exceeds 80 MiB");
+  const runs = RecordsSchema.parse(readJsonFile(path)).runs;
+  validateRuns(runs);
+  return runs;
+}
+function saveRuns(path, before, runs) {
+  validateRuns(runs);
+  const serialized = JSON.stringify({ schemaVersion: "1.0", runs });
+  if (Buffer.byteLength(serialized) + 1 > MAX_TOTAL + MAX_METADATA)
+    throw new Error("Verification data exceeds 80 MiB");
+  if (hashDocument(existsSync3(path) ? readRuns(path) : []) !== hashDocument(before))
+    throw new Error(
+      "Verification data changed during execution. Use the latest copy."
+    );
+  writeTextFileAtomic(resolve3(path), `${serialized}
+`);
+}
+function loadVerification(packet, brief, planPath, recordsPath) {
+  if (planPath === void 0 && recordsPath === void 0) return;
+  if (!planPath || !recordsPath)
+    throw new Error("Supply both --plan and --verification");
+  const plan = readPlan(planPath);
+  const runs = readRuns(recordsPath);
+  const verification = {
+    plan,
+    runs,
+    attachmentIssues: inspectAttachments(runs, recordsPath)
+  };
+  validateVerification(packet, brief, verification);
+  return verification;
+}
+function pair(value) {
+  const pos = value.indexOf("=");
+  if (pos <= 0 || pos === value.length - 1)
+    throw new Error("Expected id=value");
+  return [value.slice(0, pos), value.slice(pos + 1)];
+}
+function recordImport(options) {
+  const { verification: path, root, source } = options;
+  const plan = readPlan(options.plan);
+  const scenario = plan.scenarios.find((s) => s.id === options.scenario);
+  if (!scenario) throw new Error("Unknown scenario");
+  const prior = existsSync3(path) ? readRuns(path) : [];
+  const reason = options.unavailable ?? options["not-run"];
+  if (reason !== void 0 && (options.file || options.run || options.unavailable !== void 0 && options["not-run"] !== void 0))
+    throw new Error("Unexecuted cases require one reason and no files");
+  if (reason === void 0 && !options.file && !options.missing)
+    throw new Error("Specify --file, --missing, --unavailable or --not-run");
+  const run = options.run !== void 0 ? prior.find((r) => r.id === options.run) : createRun(
+    plan,
+    scenario,
+    reason === void 0 ? { kind: "imported" } : {
+      kind: options.unavailable !== void 0 ? "unavailable" : "not-run",
+      reason: safeLabel(reason)
+    }
+  );
+  if (!run || run.scenario.id !== scenario.id || !isCurrent(plan, run) || run.planHash !== hashDocument(plan))
+    throw new Error("Run does not match the frozen plan or scenario");
+  const omissions = [
+    ...run.omissions,
+    ...(options.missing ?? []).map((value) => {
+      const [id, msg] = pair(value);
+      return { id, reason: safeLabel(msg) };
+    })
+  ];
+  const additions = [];
+  let total = prior.flatMap((r) => r.artifacts).reduce((sum, a) => sum + a.size, 0);
+  for (const item of options.file ?? []) {
+    if (!root || !source)
+      throw new Error("--file requires --root and --source");
+    const [id, relativePath] = pair(item);
+    const req = scenario.required.find((r) => r.id === id);
+    if (!req) throw new Error(`Unknown artifact ${id}`);
+    const entry = importArtifact(root, relativePath, req, run, source);
+    total += entry.bytes.length;
+    if (total > MAX_TOTAL)
+      throw new Error("Combined attachments exceed 64 MiB");
+    additions.push(entry);
+  }
+  const next = sealRun({
+    ...run,
+    artifacts: [...run.artifacts, ...additions.map((a) => a.artifact)],
+    omissions
+  });
+  const runs = options.run ? prior.map((r) => r.id === next.id ? next : r) : [...prior, next];
+  validateRuns(runs);
+  for (const { artifact, bytes } of additions)
+    if (artifact.data === void 0)
+      publish(dirname4(resolve3(path)), next, artifact, bytes);
+  saveRuns(path, prior, runs);
+  return next.id;
+}
+
+// src/verification/capture.ts
+function observe(packet, cwd) {
+  try {
+    if (!packet.includeWorkingTree)
+      execFileSync3("git", ["diff", "--no-ext-diff", "--quiet", "HEAD", "--"], {
+        cwd,
+        timeout: 15e3,
+        stdio: "ignore"
+      });
+    return extractDiffPacketFromGit({
+      cwd,
+      baseRef: packet.baseRef,
+      includeWorkingTree: packet.includeWorkingTree
+    }).packetHash;
+  } catch {
+    return null;
+  }
+}
+async function execute(options) {
+  const { cwd, argv, timeout } = options;
+  const executable = argv[0];
+  if (!executable || !Number.isSafeInteger(timeout) || timeout < 1 || timeout > 18e5)
+    throw new Error("Expected a command and timeout of 1\u20131800000 ms");
+  for (const arg of argv) {
+    safeLabel(arg);
+    if (arg.length > 8192 || arg.includes("\0") || /^--?(?:password|token|secret|api-key|authorization|cookie)$/i.test(arg))
+      throw new Error("Unsafe command argument");
+  }
+  const start = performance.now();
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const grouped = process.platform !== "win32";
+  const child = spawn(executable, argv.slice(1), {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+    shell: false,
+    detached: grouped
+  });
+  let status;
+  let size = 0;
+  const stdout = [];
+  const stderr = [];
+  function killGroup() {
+    if (!child.pid) return;
+    try {
+      if (grouped) process.kill(-child.pid, "SIGKILL");
+      else if (child.exitCode === null) child.kill("SIGKILL");
+    } catch (err2) {
+      if (!(err2 instanceof Error && "code" in err2 && err2.code === "ESRCH"))
+        throw err2;
+    }
+  }
+  function stop(reason) {
+    if (status) return;
+    status = reason;
+    killGroup();
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+  const interrupt = () => stop("interrupted");
+  const timer = setTimeout(() => stop("timeout"), timeout);
+  process.once("SIGTERM", interrupt);
+  process.once("SIGINT", interrupt);
+  const collect = (to) => (chunk) => {
+    size += chunk.length;
+    if (size > MiB) stop("output-limit");
+    else to.push(chunk);
+  };
+  child.stdout.on("data", collect(stdout));
+  child.stderr.on("data", collect(stderr));
+  child.once("error", () => stop("unavailable"));
+  child.once("exit", killGroup);
+  try {
+    await new Promise((resolve6) => child.once("close", () => resolve6()));
+  } finally {
+    clearTimeout(timer);
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+  const out = Buffer.concat(stdout).toString("utf8").replaceAll(homedir(), "<home>");
+  const err = Buffer.concat(stderr).toString("utf8").replaceAll(homedir(), "<home>");
+  const tests = options.tap && !status ? parseTap(out) : void 0;
+  const omitted = status === "unavailable" ? "Could not start the command" : status === "output-limit" ? "Output exceeded 1 MiB" : !options.saveOutput ? "Raw output was not requested" : containsSensitive(`${out}
+${err}`) ? "Potentially sensitive output excluded" : void 0;
+  return {
+    startedAt,
+    durationMs: Math.round(performance.now() - start),
+    exitCode: child.exitCode,
+    signal: child.signalCode,
+    status: status ?? (child.exitCode === 0 ? "completed" : "failed"),
+    stdout: omitted ? "" : out,
+    stderr: omitted ? "" : err,
+    ...omitted ? { omitted } : {},
+    ...tests ? { tests } : {}
+  };
+}
+async function captureCommand(packet, planPath, recordsPath, scenarioId, options) {
+  verifyPacketDigest(packet);
+  const plan = readPlan(planPath);
+  const scenario = plan.scenarios.find((s) => s.id === scenarioId);
+  if (!scenario || plan.packetHash !== packet.packetHash)
+    throw new Error("Scenario or plan packetHash mismatch");
+  const prior = existsSync4(recordsPath) ? readRuns(recordsPath) : [];
+  const { cwd, argv } = options;
+  const root = execFileSync3("git", ["rev-parse", "--show-toplevel"], {
+    cwd,
+    timeout: 15e3,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"]
+  }).trim();
+  const location = basename3(root) + (relative3(root, cwd) ? `/${relative3(root, cwd)}` : "");
+  const before = observe(packet, cwd);
+  const result = await execute(options);
+  const after = observe(packet, cwd);
+  let planAfter;
+  try {
+    planAfter = hashDocument(readPlan(planPath));
+  } catch {
+    planAfter = null;
+  }
+  const run = createRun(plan, scenario, {
+    kind: "command",
+    argv: argv.map(
+      (arg) => arg.replaceAll(root, "<repo>").replaceAll(homedir(), "<home>")
+    ),
+    cwd: location,
+    before,
+    after,
+    planAfter,
+    ...result
+  });
+  saveRuns(recordsPath, prior, [...prior, run]);
+  return { id: run.id, ok: result.status === "completed" };
+}
+
+// src/cli/reports.ts
+import { existsSync as existsSync5 } from "node:fs";
+import { dirname as dirname5, resolve as resolve4 } from "node:path";
+
+// src/domain/bundle-schema.ts
+import { gunzipSync, gzipSync } from "node:zlib";
+var BUNDLE_GZIP_THRESHOLD_BYTES = 256 * 1024;
+var MAX_DECOMPRESSED_BUNDLE_BYTES = 256 * 1024 * 1024;
+var common = {
+  packet: DiffPacketSchema,
+  brief: AuthorBriefSchema,
+  briefHash: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  review: ReviewSchema.optional()
+};
+var PreviousReviewSchema = external_exports.strictObject({
+  review: ReviewSchema,
+  runHashes: external_exports.array(Hash)
+});
+var HtmlBundleSchema = external_exports.discriminatedUnion("schemaVersion", [
+  external_exports.object({ schemaVersion: external_exports.literal("2.0"), ...common }),
+  external_exports.strictObject({
+    schemaVersion: external_exports.literal("2.1"),
+    ...common,
+    verification: VerificationSchema,
+    verificationHash: Hash,
+    previousReviews: external_exports.array(PreviousReviewSchema)
+  })
+]);
+var BundleExtractionError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BundleExtractionError";
+  }
+};
+var BUNDLE_SCRIPT_REGEX = /<script\b([^>]*\bid=["']intent-diff-bundle["'][^>]*)>([\s\S]*?)<\/script>/i;
+var DATA_ENCODING_REGEX = /\bdata-encoding\s*=\s*["']([^"']+)["']/i;
+var BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+function escapeJsonStringForScriptTag(rawJson) {
+  return rawJson.replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+function encodeBundleScriptTag(bundle, gzipThresholdBytes = BUNDLE_GZIP_THRESHOLD_BYTES) {
+  const rawJson = JSON.stringify(bundle);
+  if (bundle.schemaVersion === "2.1" && Buffer.byteLength(rawJson) > MAX_DECOMPRESSED_BUNDLE_BYTES)
+    throw new Error("Report exceeds decompressed size limit");
+  if (Buffer.byteLength(rawJson, "utf8") <= gzipThresholdBytes) {
+    return `<script id="intent-diff-bundle" type="application/json">${escapeJsonStringForScriptTag(rawJson)}</script>`;
+  }
+  const compressed = gzipSync(Buffer.from(rawJson, "utf8"), { level: 6 });
+  const base643 = compressed.toString("base64");
+  return `<script id="intent-diff-bundle" type="application/octet-stream" data-encoding="gzip-base64">${base643}</script>`;
+}
+function extractBundleFromHtml(html) {
+  const match = BUNDLE_SCRIPT_REGEX.exec(html);
+  const attrs = match?.[1];
+  const body = match?.[2];
+  if (attrs === void 0 || body === void 0) {
+    throw new BundleExtractionError(
+      'HTML does not contain an embedded <script id="intent-diff-bundle"> payload.'
+    );
+  }
+  const encodingMatch = DATA_ENCODING_REGEX.exec(attrs);
+  const encoding = encodingMatch?.[1]?.toLowerCase();
+  let rawJson;
+  if (encoding === void 0) {
+    rawJson = body;
+  } else if (encoding === "gzip-base64") {
+    const cleaned = body.replaceAll(/\s+/g, "");
+    if (cleaned.length === 0 || cleaned.length % 4 !== 0 || !BASE64_REGEX.test(cleaned)) {
+      throw new BundleExtractionError(
+        "Invalid base64 payload inside gzip-base64 intent-diff-bundle script tag."
+      );
+    }
+    try {
+      const compressed = Buffer.from(cleaned, "base64");
+      const decompressed = gunzipSync(compressed, {
+        maxOutputLength: MAX_DECOMPRESSED_BUNDLE_BYTES
+      });
+      rawJson = decompressed.toString("utf8");
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new BundleExtractionError(
+        `Failed to decompress gzip-base64 intent-diff-bundle payload: ${detail}`
+      );
+    }
+  } else {
+    throw new BundleExtractionError(
+      `Unsupported intent-diff-bundle encoding "${encoding}".`
+    );
+  }
+  if (Buffer.byteLength(rawJson) > MAX_DECOMPRESSED_BUNDLE_BYTES)
+    throw new BundleExtractionError("Embedded bundle exceeds size limit");
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(rawJson);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new BundleExtractionError(
+      `Invalid JSON inside intent-diff-bundle script tag: ${detail}`
+    );
+  }
+  const parsed = HtmlBundleSchema.safeParse(parsedJson);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const loc = first && first.path.length > 0 ? first.path.join(".") : "$";
+    throw new BundleExtractionError(
+      `Invalid v2 bundle schema at ${loc}: ${first?.message ?? "unknown error"}`
+    );
+  }
+  const bundle = parsed.data;
+  const actualBriefHash = computeBriefHash(bundle.brief);
+  if (actualBriefHash !== bundle.briefHash) {
+    throw new BundleExtractionError(
+      `Embedded briefHash mismatch: expected "${actualBriefHash}", found "${bundle.briefHash}".`
+    );
+  }
+  if (bundle.brief.packetHash !== bundle.packet.packetHash) {
+    throw new BundleExtractionError(
+      `Embedded brief packetHash "${bundle.brief.packetHash}" does not match packet "${bundle.packet.packetHash}".`
+    );
+  }
+  if (bundle.schemaVersion === "2.1") {
+    if (hashDocument(bundle.verification) !== bundle.verificationHash)
+      throw new BundleExtractionError("Embedded verificationHash mismatch");
+    if (bundle.review && (bundle.review.verificationHash !== bundle.verificationHash || bundle.review.packetHash !== bundle.packet.packetHash || bundle.review.briefHash !== bundle.briefHash))
+      throw new BundleExtractionError("Review target mismatch");
+    validateVerification(bundle.packet, bundle.brief, bundle.verification);
+  }
+  return bundle;
 }
 
 // src/render/html-escape.ts
@@ -21365,9 +22888,9 @@ function summarizeGroupFiles(group, fileByPath) {
     }
   }
   const firstPath = group.files[0]?.path ?? "";
-  const basename2 = firstPath.split("/").pop() ?? firstPath;
+  const basename4 = firstPath.split("/").pop() ?? firstPath;
   const extraCount = group.files.length > 1 ? ` (+${group.files.length - 1})` : "";
-  const fileLabel = truncateLabel(`${basename2}${extraCount}`, 22);
+  const fileLabel = truncateLabel(`${basename4}${extraCount}`, 22);
   return `${fileLabel} \xB7 +${additions} -${deletions}`;
 }
 function dotColorForRisk(risk) {
@@ -21484,6 +23007,294 @@ function renderChangeMapSvg(groups, relations, fileByPath, groupRiskById) {
 </svg>`;
 }
 
+// src/render/evidence-client.ts
+var EVIDENCE_CLIENT = `
+  const evidenceRows = [];
+  function stopEvidence() {
+    for (const video of document.querySelectorAll("#panel-evidence video")) video.pause();
+  }
+  function evidenceFeedback() {
+    const result=[];
+    for (const {node, saved, run, criterion} of evidenceRows) {
+      if (!saved || !(saved.note || saved.mark === "needs-fix")) continue;
+      const paths=Array.from(node.querySelectorAll("[data-jump-path]"), link=>link.textContent).join(", ");
+      const prefix="- [" + criterion + " / " + run.scenario.id + " / " + run.id + "] " + paths + " ";
+      if (saved.mark === "needs-fix") result.push(prefix+"\u4FEE\u6B63\u4F9D\u983C \xB7 "+run.scenario.title);
+      if (saved.note) result.push(prefix+"\u8FFD\u52A0\u691C\u8A3C \xB7 "+saved.note);
+    }
+    return result;
+  }
+
+  function evidenceButton(label,action,css="btn btn-sm") {
+    const button=el("button",css,label);
+    button.type="button";
+    button.addEventListener("click",action);
+    return button;
+  }
+  function csvPreview(host,analysis,selection) {
+    const rows=analysis.cells;
+    const table=el("table","ac-data");
+    const wrap=el("div","ac-scroll");
+    wrap.appendChild(table);
+    const row=(cells,tag)=>{
+      const tr=el("tr");
+      for (const cell of cells) tr.appendChild(el(tag,"",cell));
+      return tr;
+    };
+    if (analysis.columns) {
+      const head=el("thead");
+      head.appendChild(row(analysis.columns,"th"));
+      table.appendChild(head);
+    }
+    const body=el("tbody");
+    table.appendChild(body);
+    const pager=el("div","ac-toolbar ac-ends");
+    const count=el("span");
+    count.setAttribute("aria-live","polite");
+    const prev=evidenceButton("\u2190 \u524D\u3078",()=>page(selection.page-1));
+    const next=evidenceButton("\u6B21\u3078 \u2192",()=>page(selection.page+1));
+    pager.append(prev,count,next);
+    function page(position) {
+      const n=Math.max(0,Math.min(Number.isInteger(position)?position:0,Math.ceil(rows.length/5)-1));
+      selection.page=n;
+      const start=n*5;
+      body.replaceChildren(...rows.slice(start,start+5).map(r=>row(r,"td")));
+      count.textContent=(rows.length?start+1:0)+"\u2013"+Math.min(start+5,rows.length)+" / "+analysis.rows.toLocaleString("ja-JP")+" \u4EF6";
+      prev.disabled=n===0;
+      next.disabled=start+5>=rows.length;
+      saveState(state);
+    }
+    host.append(wrap,pager);
+    page(selection.page);
+  }
+
+  function showProof(entry) {
+    const {node,run,key}=entry;
+    const host=node.querySelector(".ac-proof");
+    if (!host || host.children.length) return;
+    const selection=state.evidence[key] ||= {};
+    const nav=el("nav");
+    nav.setAttribute("aria-label","\u8A3C\u62E0\u306E\u7A2E\u985E");
+    const content=el("article");
+    host.append(nav,content);
+    const kinds={csv:"CSV",json:"JSON",image:"\u753B\u9762",video:"\u64CD\u4F5C\u52D5\u753B",log:"\u30ED\u30B0",tap:"\u30C6\u30B9\u30C8",script:"\u30B9\u30AF\u30EA\u30D7\u30C8"};
+    const phases={"before-action":"\u64CD\u4F5C\u524D","after-action":"\u64CD\u4F5C\u5F8C","during":"\u64CD\u4F5C\u4E2D","before-change":"\u5909\u66F4\u524D","after-change":"\u5909\u66F4\u5F8C"};
+    const options=[];
+    for(const a of run.artifacts) {
+      const req=run.scenario.required.find(r=>r.id===a.id);
+      if (req.criteria && !req.criteria.includes(entry.criterion)) continue;
+      const repeated=run.scenario.required.filter(r=>r.kind===req.kind).length>1;
+      const title=kinds[req.kind]+(repeated?" \xB7 "+req.label:"");
+      options.push({id:a.id,title,render:()=>{
+        const info=el("div","ac-toolbar ac-ends");
+        const phase=req.phase?" \xB7 "+phases[req.phase]:"";
+        const revision=req.revision?" \xB7 "+req.revision:"";
+        const issue=bundle.verification.attachmentIssues.find(i=>i.runId===run.id&&i.artifact===a.id);
+        const analysis=a.analysis;
+        const total=analysis.rows===undefined?"":" \xB7 "+analysis.rows.toLocaleString("ja-JP")+"\u4EF6";
+        info.appendChild(el("span","",req.label+phase+revision+(req.header?" \xB7 \u30D8\u30C3\u30C0\u30FC\u9664\u5916":"")+total));
+        content.appendChild(info);
+        if (issue) {
+          content.appendChild(el("p","ev-warn",issue.status==="missing"?"\u6DFB\u4ED8\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093\u3002":"\u6DFB\u4ED8\u306E\u30CF\u30C3\u30B7\u30E5\u304C\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002"));
+          return;
+        }
+        const mime={png:"image/png",jpg:"image/jpeg",webp:"image/webp",webm:"video/webm",mp4:"video/mp4",csv:"text/plain",json:"text/plain",txt:"text/plain"}[a.extension];
+        if (!mime || !/^[0-9a-f-]+$/.test(run.id) || !/^[0-9a-f]{64}$/.test(a.sha256)) return;
+        const url=a.data===undefined?"intent-diff-assets/"+run.id+"/"+a.sha256+"."+a.extension:"data:"+mime+";base64,"+a.data;
+        const original=el("a","ac-link","\u539F\u6587\u3092\u4FDD\u5B58");
+        original.href=url;
+        original.download=a.id+"."+a.extension;
+        original.textContent=req.kind==="video"||req.kind==="image"?"\u4FDD\u5B58":"\u539F\u6587\u3092\u4FDD\u5B58";
+        info.appendChild(original);
+        if (a.data===undefined) content.appendChild(el("div","doc-hint","\u5916\u90E8\u6DFB\u4ED8 \xB7 CLI\u51E6\u7406\u6642\u306B\u7167\u5408\u6E08\u307F\u3002\u95B2\u89A7\u6642\u306E\u5185\u5BB9\u306F\u672A\u7167\u5408\u3067\u3059\u3002"));
+        if (analysis.tests) {
+          const t=analysis.tests;
+          content.appendChild(el("p","","\u30C6\u30B9\u30C8 "+t.tests+" \u4EF6 \xB7 \u6210\u529F "+t.pass+" \xB7 \u5931\u6557 "+t.fail+" \xB7 \u30B9\u30AD\u30C3\u30D7 "+t.skipped+" \xB7 \u4E2D\u65AD "+t.cancelled+" \xB7 TODO "+t.todo));
+        }
+        if (analysis.cells) csvPreview(content,analysis,selection);
+        if (analysis.text!==undefined) content.appendChild(el("pre","",analysis.text));
+        if (analysis.truncated) content.appendChild(el("div","doc-hint","\u4E00\u90E8\u306E\u307F\u8868\u793A \xB7 \u539F\u6587\u3067\u5168\u4F53\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002"));
+        if (req.kind==="image"||req.kind==="video") {
+          const media=el(req.kind==="image"?"img":"video");
+          media.addEventListener("error",()=>{
+            content.appendChild(el("div","ev-warn","\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3002\u6DFB\u4ED8\u306E\u6709\u7121\u3068\u518D\u751F\u5F62\u5F0F\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"));
+          });
+          if (req.kind==="video") {
+            media.controls=true;
+            media.preload="metadata";
+            media.setAttribute("playsinline","");
+            media.setAttribute("aria-label",req.label);
+            content.appendChild(media);
+          } else {
+            media.alt=req.label;
+            const btn=evidenceButton("",()=>{
+              const zoom=document.getElementById("ev-zoom");
+              const img=zoom.querySelector("img");
+              img.alt=req.label;
+              img.src=url;
+              zoom.showModal();
+            },"ac-shot");
+            btn.setAttribute("aria-label",req.label+" \u3092\u62E1\u5927");
+            btn.appendChild(media);
+            content.appendChild(btn);
+          }
+          media.src=url;
+        }
+      }});
+    }
+    const cmd=run.execution;
+    if (cmd.kind==="command"&&(cmd.stdout||cmd.stderr)) options.push({id:"$command",title:"\u5B9F\u884C\u30ED\u30B0",render:()=>{
+      for(const channel of ["stdout","stderr"]) if(cmd[channel]) content.append(el("strong","",channel),el("pre","",cmd[channel]));
+    }});
+    function activate(option) {
+      stopEvidence();
+      if (selection.artifact!==option.id) selection.page=0;
+      selection.artifact=option.id;
+      for (const item of options) item.button.setAttribute("aria-pressed",String(item===option));
+      content.replaceChildren();
+      option.render();
+      saveState(state);
+    }
+    for (const item of options) {
+      item.button=evidenceButton(item.title,()=>activate(item),"btn btn-sm btn-subtle");
+      nav.appendChild(item.button);
+    }
+    const relevant = run.artifacts.find(a=>a.analysis.results?.some(r=>run.scenario.checks[r.index]?.criterion===entry.criterion));
+    const visual = run.scenario.required.find(r=>r.kind==="image"&&r.phase==="during");
+    const preferred = relevant?.id ?? visual?.id;
+    if (options.length) activate(options.find(o=>o.id===selection.artifact)||options.find(o=>o.id===preferred)||options[0]);
+    else host.hidden=true;
+  }
+  function setupEvidence() {
+    const byId=new Map(bundle.verification.runs.map(r=>[r.id,r]));
+    const cases=Array.from(document.querySelectorAll(".ac-case"));
+    const nav=document.getElementById("ev-nav");
+    const zoom=document.getElementById("ev-zoom");
+    zoom.querySelector("button").addEventListener("click",()=>zoom.close());
+    function setupRow(node,criterion) {
+      const run=byId.get(node.getAttribute("data-run"));
+      const key=criterion+"/"+run.runHash;
+      // A change in attachment availability also invalidates a previous decision.
+      const issues=bundle.verification.attachmentIssues.filter(i=>i.runId===run.id);
+      const storageKey="intent-diff:decision:"+key+":"+JSON.stringify(issues);
+      const saved={mark:null,note:""};
+      try {
+        const stored=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(stored?.mark==="needs-fix" || (stored?.mark==="agreed" && !issues.length)) saved.mark=stored.mark;
+        if(typeof stored?.note==="string") saved.note=stored.note;
+      } catch {
+        // Unavailable or malformed storage starts unconfirmed.
+      }
+      const entry={run,criterion,node,key,saved,storageKey};
+      evidenceRows.push(entry);
+      if (!state.evidence[key]||typeof state.evidence[key]!=="object") state.evidence[key]={};
+      const marks=node.querySelectorAll("[data-ev-mark]");
+      const area=node.querySelector(".ac-request");
+      const note=area.querySelector("textarea");
+      const request=node.querySelector("[data-ev-request]");
+      const cancel=area.querySelector("[data-ev-cancel]");
+      const feedback=area.querySelector('[role="status"]');
+      function persist() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(saved));
+        } catch {
+          node.querySelector(".ev-storage-warning").hidden=false;
+        }
+        updateFeedbackButtonCount();
+      }
+      function toggle(open) {
+        area.hidden=!open;
+        request.setAttribute("aria-expanded",String(open));
+        note.value=saved.note;
+        cancel.textContent=saved.note?"\u4F9D\u983C\u3092\u524A\u9664":"\u30AD\u30E3\u30F3\u30BB\u30EB";
+        feedback.textContent=saved.note?"\u8FFD\u52A0\u6E08\u307F":"";
+      }
+      function sync() {
+        const label=node.querySelector(".ev-human");
+        label.textContent=saved.mark==="agreed"?"\u78BA\u8A8D\u6E08\u307F":saved.mark==="needs-fix"?"\u8981\u4FEE\u6B63":"\u672A\u78BA\u8A8D";
+        label.classList.toggle("tag-ok",saved.mark==="agreed");
+        label.classList.toggle("tag-danger",saved.mark==="needs-fix");
+        for(const b of marks) b.setAttribute("aria-pressed",String(b.getAttribute("data-ev-mark")===saved.mark));
+      }
+      for(const b of marks) b.addEventListener("click",()=>{
+        const value=b.getAttribute("data-ev-mark");
+        saved.mark=value===saved.mark?null:value;
+        sync();progress();persist();
+      });
+      request.addEventListener("click",()=>{toggle(true);note.focus();});
+      area.querySelector("[data-ev-save]").addEventListener("click",()=>{
+        if(!note.value.trim()){feedback.textContent="\u4F9D\u983C\u5185\u5BB9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044";note.focus();return;}
+        saved.note=note.value.trim();
+        toggle(true);persist();
+      });
+      cancel.addEventListener("click",()=>{
+        saved.note="";toggle(false);persist();
+      });
+      toggle(Boolean(saved.note));
+      sync();
+      return entry;
+    }
+    function progress() {
+      for(const item of cases) {
+        const rows=evidenceRows.filter(e=>e.criterion===item.getAttribute("data-ev-key")&&e.node.getAttribute("data-latest")==="true");
+        const n=rows.filter(e=>e.saved.mark==="agreed").length;
+        item.querySelector(".ev-progress").textContent="\u6700\u65B0\u306E\u5B9F\u884C "+n+" / "+rows.length+" \u78BA\u8A8D\u6E08\u307F";
+      }
+    }
+    const show=new Map();
+    for(const item of cases) {
+      const criterion=item.getAttribute("data-ev-key");
+      const entries=Array.from(item.querySelectorAll(".ev-run"),node=>setupRow(node,criterion));
+      const select=item.querySelector("select");
+      const selected=entries.find(e=>!e.node.hasAttribute("hidden"))||entries[entries.length-1];
+      const selection=state.evidence["selected/"+criterion];
+      select.value=selection&&selection.latest===selected.run.runHash&&entries.some(e=>e.run.id===selection.id)?selection.id:selected.run.id;
+      function showRun(preferred){
+        if(typeof preferred==="string" && entries.some(e=>e.run.id===preferred))select.value=preferred;
+        stopEvidence();
+        for(const entry of entries){
+          entry.node.hidden=entry.run.id!==select.value;
+          if(!entry.node.hidden) showProof(entry);
+        }
+        state.evidence["selected/"+criterion]={latest:selected.run.runHash,id:select.value};
+        saveState(state);
+      }
+      show.set(criterion,showRun);
+      select.addEventListener("change",showRun);
+      const intent=item.querySelector("[data-ev-intent]");
+      intent.addEventListener("click",()=>{
+        const id=intent.getAttribute("data-ev-intent");
+        const btn=Array.from(document.querySelectorAll(".decision-btn")).find(b=>b.getAttribute("data-intent-id")===id);
+        if (!btn) return;
+        const details=btn.closest("details");
+        setActiveTab("brief");
+        details.open=true;
+        details.scrollIntoView({block:"center"});
+        details.querySelector("summary").focus({preventScroll:true});
+      });
+    }
+    for (const node of document.querySelectorAll("#panel-evidence details.doc-section .ev-run")) {
+      const entry=setupRow(node,node.getAttribute("data-retired"));
+      node.closest("details.doc-section").addEventListener("toggle",()=>{stopEvidence();showProof(entry);});
+    }
+    function choose(id,focus,preferred) {
+      for(const item of cases) item.hidden=item.getAttribute("data-ev-key")!==id;
+      for(const b of nav.querySelectorAll("[data-ev-open]")) b.setAttribute("aria-current",String(b.getAttribute("data-ev-open")===id));
+      state.evidence.selected=id;
+      show.get(id)(preferred);
+      if(focus){
+        setActiveTab("evidence");
+        const heading=cases.find(c=>!c.hidden).querySelector(".ev-heading");
+        if(window.scrollTo)window.scrollTo({top:0,behavior:"instant"});
+        heading.focus({preventScroll:true});
+      }
+    }
+    for (const button of document.querySelectorAll("[data-ev-open]")) button.addEventListener("click",()=>choose(button.getAttribute("data-ev-open"),true,button.getAttribute("data-ev-alert")));
+    choose(show.has(state.evidence.selected)?state.evidence.selected:show.keys().next().value,false);
+    progress();
+  }
+`;
+
 // src/render/client-script.ts
 var CLIENT_SCRIPT = `
 (async () => {
@@ -21556,7 +23367,7 @@ var CLIENT_SCRIPT = `
       }
     }
     return {
-      activeTab: "brief",
+      activeTab: "brief", evidence: {},
       reviewedGroups: {},
       collapsedFiles: {},
       sidebarCollapsed: false,
@@ -21576,7 +23387,8 @@ var CLIENT_SCRIPT = `
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       return {
-        activeTab: parsed.activeTab === "diff" ? "diff" : "brief",
+        activeTab: parsed.activeTab,
+        evidence: parsed.evidence && typeof parsed.evidence === "object" ? parsed.evidence : {},
         reviewedGroups: parsed.reviewedGroups || {},
         collapsedFiles: parsed.collapsedFiles || {},
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
@@ -21800,39 +23612,34 @@ var CLIENT_SCRIPT = `
     });
   }
 
-  // 2-Tab switcher (Brief / Code Diff)
-  const tabBtnBrief = document.getElementById("tab-btn-brief");
-  const tabBtnDiff = document.getElementById("tab-btn-diff");
-  const panelBrief = document.getElementById("panel-brief");
   const panelDiff = document.getElementById("panel-diff");
   const isLargeDiff = Boolean(panelDiff && panelDiff.getAttribute("data-large-diff") === "true");
+  const tabs = ["brief","evidence","diff"].filter(key => document.getElementById("tab-btn-"+key));
 
   function setActiveTab(tab) {
-    state.activeTab = tab === "diff" ? "diff" : "brief";
-    saveState(state);
-    const isDiff = state.activeTab === "diff";
-    if (tabBtnBrief) tabBtnBrief.setAttribute("aria-selected", isDiff ? "false" : "true");
-    if (tabBtnDiff) tabBtnDiff.setAttribute("aria-selected", isDiff ? "true" : "false");
-    if (panelBrief) panelBrief.classList.toggle("hidden-by-tab", isDiff);
-    if (panelDiff) panelDiff.classList.toggle("hidden-by-tab", !isDiff);
-    if (isDiff) {
-      mountVisibleOpenFiles();
+    state.activeTab = tabs.includes(tab) ? tab : "brief";
+    for (const key of tabs) {
+      const active = state.activeTab === key;
+      const button = document.getElementById("tab-btn-"+key);
+      button.setAttribute("aria-selected",String(active));
+      button.tabIndex = active ? 0 : -1;
+      document.getElementById("panel-"+key).classList.toggle("hidden-by-tab",!active);
     }
+    if (state.activeTab !== "evidence") stopEvidence();
+    if (state.activeTab === "diff") mountVisibleOpenFiles();
+    saveState(state);
   }
-
-  if (tabBtnBrief) tabBtnBrief.addEventListener("click", () => setActiveTab("brief"));
-  if (tabBtnDiff) tabBtnDiff.addEventListener("click", () => setActiveTab("diff"));
-
-  for (const tabBtn of [tabBtnBrief, tabBtnDiff]) {
-    if (!tabBtn) continue;
-    tabBtn.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        event.preventDefault();
-        const next = state.activeTab === "brief" ? "diff" : "brief";
-        setActiveTab(next);
-        const nextBtn = next === "diff" ? tabBtnDiff : tabBtnBrief;
-        if (nextBtn) nextBtn.focus();
-      }
+  for (const [i,key] of tabs.entries()) {
+    const btn = document.getElementById("tab-btn-"+key);
+    btn.addEventListener("click", () => setActiveTab(key));
+    btn.addEventListener("keydown", event => {
+      const {key:pressed}=event;
+      const moves = { ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:tabs.length-1 };
+      if (!Object.hasOwn(moves,pressed)) return;
+      event.preventDefault();
+      const next = tabs[(moves[pressed]+tabs.length)%tabs.length];
+      setActiveTab(next);
+      document.getElementById("tab-btn-"+next).focus();
     });
   }
 
@@ -21915,6 +23722,7 @@ var CLIENT_SCRIPT = `
   }
   updateProgress();
 
+  ${EVIDENCE_CLIENT}
   // Feedback counter
   const openFeedbackBtn = document.getElementById("open-feedback-btn");
   function updateFeedbackButtonCount() {
@@ -21933,6 +23741,7 @@ var CLIENT_SCRIPT = `
         count += 1;
       }
     }
+    count += evidenceFeedback().length;
     count += Object.keys(state.lineNotes).length;
     if ((state.generalNote || "").trim()) count += 1;
     openFeedbackBtn.textContent = count > 0 ? "Copy Feedback (" + String(count) + ")" : "Copy Feedback";
@@ -23613,14 +25422,16 @@ var CLIENT_SCRIPT = `
       lines.push("");
     }
 
+    const requests = evidenceFeedback();
+    if (requests.length) lines.push("### Evidence", ...requests, "");
     const general = (state.generalNote || "").trim();
     if (general.length > 0) {
       lines.push("### General Note");
       lines.push(general, "");
     }
 
-    if (fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
-      lines.push("No issues or notes flagged. Changes look aligned with stated intent.");
+    if (!requests.length && fixRisks.length === 0 && fixComments.length === 0 && flaggedIntents.length === 0 && noteEntries.length === 0 && general.length === 0) {
+      lines.push(bundle.verification ? "No feedback recorded. Acceptance remains a human decision." : "No issues or notes flagged. Changes look aligned with stated intent.");
     }
 
     return lines.join("\\n");
@@ -23719,6 +25530,7 @@ var CLIENT_SCRIPT = `
       state = defaultState();
       memoryState = state;
       try {
+        for (const entry of evidenceRows) localStorage.removeItem(entry.storageKey);
         localStorage.removeItem(STORAGE_KEY);
       } catch {
         // ignore SecurityError under restricted file:// storage
@@ -23727,6 +25539,7 @@ var CLIENT_SCRIPT = `
     });
   }
 
+  if (bundle.verification) setupEvidence();
   setActiveTab(state.activeTab);
   applyFilters();
   applyBriefFileFilters();
@@ -23735,6 +25548,192 @@ var CLIENT_SCRIPT = `
   updateFeedbackButtonCount();
 })();
 `;
+
+// src/render/evidence.ts
+var sources = {
+  "user-stated": "\u30E6\u30FC\u30B6\u30FC\u660E\u793A",
+  spec: "\u4ED5\u69D8",
+  "existing-test": "\u65E2\u5B58\u30C6\u30B9\u30C8",
+  "agent-inferred": "AI\u63A8\u5B9A"
+};
+var statuses = {
+  completed: "\u30B3\u30DE\u30F3\u30C9\u5B8C\u4E86",
+  failed: "\u5931\u6557",
+  timeout: "\u30BF\u30A4\u30E0\u30A2\u30A6\u30C8",
+  unavailable: "\u5B9F\u884C\u4E0D\u53EF",
+  "output-limit": "\u51FA\u529B\u4E0A\u9650",
+  "not-run": "\u672A\u5B9F\u884C",
+  interrupted: "\u4E2D\u65AD",
+  imported: "\u30D5\u30A1\u30A4\u30EB\u53D6\u8FBC"
+};
+var number4 = (n) => n.toLocaleString("ja-JP");
+var tag = (label, color = "") => `<span class="quiet-tag ${color ? `tag-${color}` : ""}">${escapeHtml(label)}</span>`;
+var open2 = (c, label, runId) => `<button type="button" class="ac-link" data-ev-open="${escapeHtml(c.id)}"${runId ? ` data-ev-alert="${runId}"` : ""}>${escapeHtml(label)}</button>`;
+var short = (c) => c.id.split("/")[1] ?? c.id;
+var indicators = {
+  mismatch: ["\u4E0D\u4E00\u81F4", "danger"],
+  "unknown-target": ["\u5BFE\u8C61\u7248\u8981\u78BA\u8A8D", "danger"],
+  failed: ["\u5931\u6557", "danger"],
+  "tests-failed": ["\u30C6\u30B9\u30C8\u5931\u6557", "danger"],
+  timeout: ["\u30BF\u30A4\u30E0\u30A2\u30A6\u30C8", "danger"],
+  interrupted: ["\u4E2D\u65AD", "danger"],
+  "output-limit": ["\u51FA\u529B\u4E0A\u9650", "danger"],
+  unavailable: ["\u5B9F\u884C\u4E0D\u53EF", "warn"],
+  "not-run": ["\u672A\u5B9F\u884C", "warn"],
+  missing: ["\u8A3C\u62E0\u4E0D\u8DB3", "warn"],
+  partial: ["\u4E00\u90E8\u672A\u7167\u5408", "warn"],
+  manual: ["\u76EE\u8996\u78BA\u8A8D", "warn"],
+  matched: ["\u7167\u5408\u4E00\u81F4", "ok"]
+};
+function runFacts(v, run, id) {
+  const facts = observations(v, run, id);
+  const [label, color] = indicators[facts.outcome];
+  const rank = Object.keys(indicators).indexOf(facts.outcome);
+  const alert = facts.outcome !== "matched" && facts.outcome !== "manual";
+  const gaps = facts.gaps.map(({ label: label2, reason }) => {
+    const text = reason === "missing" ? "\u6DFB\u4ED8\u306A\u3057" : reason === "mismatch" ? "\u30CF\u30C3\u30B7\u30E5\u4E0D\u4E00\u81F4" : reason === "not-collected" ? "\u672A\u53D6\u5F97" : reason;
+    return `${label2} \xB7 ${text}`;
+  });
+  const observed = facts.observed.map(({ check: check2, label: label2, actual, matches }) => {
+    if (!check2) return `<div>${escapeHtml(label2)} \xB7 ${number4(Number(actual))}\u4EF6</div>`;
+    const metric = check2.kind === "count" ? `${number4(check2.expected)}\u4EF6 \u2192 ${number4(Number(actual))}\u4EF6` : `ID\u7167\u5408 \xB7 ${actual}`;
+    const inferred = check2.source === "agent-inferred" ? tag("AI\u63A8\u5B9A\u306B\u3088\u308B\u7167\u5408", "warn") : "";
+    return `<div class="${matches ? "ev-ok" : "ev-danger"}">${escapeHtml(label2)} \xB7 ${escapeHtml(metric)}\uFF08${matches ? "\u4E00\u81F4" : "\u4E0D\u4E00\u81F4"}\uFF09${inferred}</div>`;
+  });
+  return { ...facts, label, color, rank, alert, gaps, observed };
+}
+function details(run, criterion) {
+  const e = run.execution;
+  const checks = run.scenario.checks.filter((c) => c.criterion === criterion.id).map(
+    (c) => `<li>${escapeHtml(c.artifact)} \xB7 ${c.kind === "count" ? "\u4EF6\u6570" : `ID (${escapeHtml(c.field)})`} \xB7 ${sources[c.source]} \xB7 ${escapeHtml(c.basis)}<br>\u671F\u5F85\u5024 ${escapeHtml(JSON.stringify(c.expected))}</li>`
+  ).join("");
+  return `<details class="ac-extra"><summary>\u691C\u8A3C\u65B9\u6CD5\u30FB\u74B0\u5883\u30FB\u53D6\u5F97\u5143</summary>
+ <div>${escapeHtml(criterion.id)} \xB7 ${escapeHtml(criterion.document ?? "\u4E8B\u5F8C\u5B9A\u7FA9")} ${escapeHtml(criterion.reference ?? "")}</div>
+ <ol>${run.scenario.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>
+ ${checks ? `<ul>${checks}</ul>` : ""}
+ <div>${escapeHtml(run.scenario.environment)} \xB7 ${run.recordedAt} \xB7 ${run.id}</div>
+ ${e.kind === "command" ? `<div>${escapeHtml(e.cwd)} \xB7 ${e.startedAt} \xB7 ${e.durationMs} ms \xB7 exit ${e.exitCode ?? "\u2014"} ${escapeHtml(e.signal ?? "")}</div>
+ <pre>${escapeHtml(JSON.stringify(e.argv))}</pre><div>\u5B9F\u884C\u524D ${e.before ?? "\u4E0D\u660E"}<br>\u5B9F\u884C\u5F8C ${e.after ?? "\u4E0D\u660E"}<br>\u5B9F\u884C\u5F8C\u306E\u8A08\u753B ${e.planAfter ?? "\u4E0D\u660E"}</div>${e.omitted ? escapeHtml(e.omitted) : ""}` : ""}
+ <div>\u5DEE\u5206 ${run.packetHash}<br>\u8A08\u753B ${run.planHash}<br>\u5B9F\u884C ${run.runHash}</div>
+ ${run.artifacts.map((a) => `<div>${escapeHtml(a.id)} \xB7 ${escapeHtml(a.source)} \xB7 ${a.recordedAt} \xB7 ${number4(a.size)} B<br>SHA-256 ${a.sha256}</div>`).join("")}
+ </details>`;
+}
+function runSection(v, run, c, active, current, latest, related, reviewed, history2) {
+  const f = runFacts(v, run, c.id);
+  const e = run.execution;
+  const tests = e.kind === "command" ? e.tests : void 0;
+  const past = history2.some((h) => h.runHashes.includes(run.runHash));
+  const issue2 = v.attachmentIssues.some((i) => i.runId === run.id);
+  const disabled = !current || f.unknown || "reason" in e || issue2 || f.status === "unavailable" || !run.artifacts.length && e.kind === "imported";
+  const expected = [c.expected, ...c.and].map(
+    (s, i) => "<div>" + escapeHtml(s) + (f.compared.size && !f.compared.has(i) ? ` ${tag("\u672A\u7167\u5408", "warn")}` : "") + "</div>"
+  ).join("");
+  const currentReview = reviewed ? "\u72EC\u7ACB\u30EC\u30D3\u30E5\u30FC\u5BFE\u8C61" : past ? "\u524D\u56DE\u30EC\u30D3\u30E5\u30FC\u306E\u5BFE\u8C61 \xB7 \u73FE\u5728\u306E\u7248\u306F\u672A\u30EC\u30D3\u30E5\u30FC" : "\u72EC\u7ACB\u30EC\u30D3\u30E5\u30FC\u5F85\u3061";
+  const testLabel = tests ? `\u30C6\u30B9\u30C8 ${tests.tests} \u4EF6 \xB7 \u6210\u529F ${tests.pass} \xB7 \u5931\u6557 ${tests.fail} \xB7 \u30B9\u30AD\u30C3\u30D7 ${tests.skipped} \xB7 \u4E2D\u65AD ${tests.cancelled} \xB7 TODO ${tests.todo}` : "";
+  return `<section class="ev-run" data-retired="${escapeHtml(c.id)}" data-run="${run.id}" data-run-hash="${run.runHash}" data-current="${current}" data-latest="${latest}"${active ? "" : " hidden"}>
+ <div class="ac-toolbar ac-ends"><span class="ac-toolbar">${tag(f.label, f.color)} ${!current ? tag("\u65E7\u6761\u4EF6\u30FB\u65E7\u7248", "warn") : !latest ? tag("\u904E\u53BB\u306E\u5B9F\u884C") : ""} ${escapeHtml(run.scenario.title)}</span><span class="ev-human quiet-tag">\u672A\u78BA\u8A8D</span></div>
+ <div>${sources[c.source]} \xB7 ${escapeHtml(c.given)} \xB7 ${escapeHtml(c.when)}</div>
+ <div class="ac-line"><strong>\u671F\u5F85</strong><div>${expected}</div></div>
+ <div class="ac-line"><strong>\u5B9F\u6E2C</strong><div>${f.observed.join("") || ("reason" in e ? escapeHtml(e.reason) : run.artifacts.length ? "\u6DFB\u4ED8\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044" : "\u89B3\u6E2C\u5024\u306A\u3057")}</div></div>
+ <div class="ac-toolbar">${tag(statuses[f.status])} ${testLabel} <span class="doc-hint">${currentReview}</span></div>
+ ${f.status === "imported" ? '<div class="doc-hint">\u53D6\u5F97\u5143\u306F\u7533\u544A\u60C5\u5831\u3067\u3059\u3002\u751F\u6210\u6642\u306E\u64CD\u4F5C\u30FB\u65E5\u6642\u30FB\u5BFE\u8C61\u7248\u306F\u672A\u78BA\u8A8D\u3067\u3059\u3002</div>' : ""}
+ ${f.unknown ? '<div class="ev-warn">\u5B9F\u884C\u524D\u5F8C\u3067\u5DEE\u5206\u304C\u7570\u306A\u308B\u304B\u3001\u5BFE\u8C61\u7248\u3092\u7279\u5B9A\u3067\u304D\u307E\u305B\u3093\u3002</div>' : ""}
+ ${f.gaps.map((g) => `<div class="ev-warn">${escapeHtml(g)}</div>`).join("")}
+ ${run.artifacts.length || e.kind === "command" && (e.stdout || e.stderr) ? '<div class="ac-proof"></div>' : ""}
+ ${details(run, c)}
+ <div class="ac-toolbar ac-ends ev-judge">${related || "<span></span>"}<div class="ac-toolbar">
+ <button type="button" class="whisper-btn" data-ev-mark="agreed" aria-pressed="false"${disabled ? " disabled" : ""}>Agreed</button>
+ <button type="button" class="whisper-btn" data-ev-mark="needs-fix" aria-pressed="false">Needs Fix</button>
+ <button type="button" class="btn btn-sm" data-ev-request aria-expanded="false">\u8FFD\u52A0\u691C\u8A3C\u3092\u4F9D\u983C</button></div></div>
+ <div class="ev-storage-warning ev-warn" role="status" hidden>\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u3067\u306F\u5224\u65AD\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002\u9589\u3058\u308B\u524D\u306B Copy Feedback \u3067\u4F9D\u983C\u3092\u30B3\u30D4\u30FC\u3057\u3066\u304F\u3060\u3055\u3044\u3002</div>
+ <div class="ac-request" hidden><textarea class="note-textarea" maxlength="2000" rows="2" aria-label="\u8FFD\u52A0\u691C\u8A3C\u30E1\u30E2" placeholder="\u8FFD\u52A0\u3067\u78BA\u8A8D\u3057\u305F\u3044\u6761\u4EF6\u3084\u64CD\u4F5C"></textarea><div class="ac-toolbar">
+ <button type="button" class="btn btn-primary btn-sm" data-ev-save>Copy Feedback \u306B\u8FFD\u52A0</button>
+ <button type="button" class="btn btn-sm" data-ev-cancel>\u30AD\u30E3\u30F3\u30BB\u30EB</button><span role="status"></span></div></div>
+ </section>`;
+}
+function evidenceView(v, brief, reviewed, history2, links) {
+  const criteria = criteriaOf(v.plan);
+  const baseline = v.plan.acceptance.baseline;
+  const { current, latest } = indexRuns(v);
+  const items = criteria.map((c) => {
+    const binding = v.plan.bindings.find((b) => b.criterion === c.id);
+    const intent = brief.intents.find((i) => i.id === binding?.intentId);
+    if (!intent) throw new Error("Invalid intent binding");
+    const anchors = binding?.anchors ?? intent.evidence;
+    const runs = v.runs.filter((r) => r.scenario.criteria.includes(c.id));
+    const active = runs.filter((r) => latest.get(r.scenario.id) === r);
+    const worst = active.map((r) => ({ ...runFacts(v, r, c.id), runId: r.id })).sort((a, b) => a.rank - b.rank)[0];
+    const before = baseline?.criteria.find((b) => b.id === c.id);
+    const change = v.plan.postHoc.includes(c) ? "\u4E8B\u5F8C\u5B9A\u7FA9" : !baseline ? "\u4F5C\u6210\u6642\u70B9\u672A\u78BA\u8A8D" : !before ? "\u8FFD\u52A0" : hashDocument(before) !== hashDocument(c) ? "\u6761\u4EF6\u5909\u66F4" : "\u57FA\u6E96\u7248\u3068\u540C\u3058";
+    return { c, intent, anchors, runs, active, worst, change, before };
+  });
+  items.sort(
+    (a, b) => brief.intents.indexOf(a.intent) - brief.intents.indexOf(b.intent)
+  );
+  const alerts = items.filter((i) => i.worst?.alert).sort((a, b) => (a.worst?.rank ?? 99) - (b.worst?.rank ?? 99));
+  const first = alerts[0] ?? items[0];
+  if (!first) throw new Error("Missing acceptance criteria");
+  const summary = `<div class="ac-toolbar ac-summary">${alerts.slice(0, 3).map(({ c, worst }) => tag(`${c.title} \xB7 ${worst?.label}`, worst?.color)).join(
+    " "
+  )} ${open2(first.c, "Evidence \u3067\u78BA\u8A8D \u2192", first.worst?.alert ? first.worst.runId : void 0)}</div>`;
+  const inline = (matched, cls = "") => matched.length ? `<div class="ac-toolbar ${cls}">Evidence \xB7 ${matched.map(({ c }) => open2(c, `${short(c)} ${c.title}`)).join("")}</div>` : "";
+  const forIntent = (id) => inline(items.filter((i) => i.intent?.id === id));
+  const forFile = (path) => inline(
+    items.filter((i) => i.anchors.some((a) => a.path === path)),
+    "ac-back"
+  );
+  const removed = [
+    ...baseline?.criteria ?? [],
+    ...v.runs.flatMap((r) => r.criteria)
+  ].filter((c) => !criteria.some((i) => i.id === c.id));
+  const deleted = [...new Map(removed.map((c) => [c.id, c])).values()];
+  const past = deleted.map(
+    (c) => `<details class="doc-section"><summary>\u524A\u9664\u30FB\u5BFE\u8C61\u5916 \xB7 ${escapeHtml(c.id)} ${escapeHtml(c.title)}</summary>${escapeHtml(c.expected)}
+ ${v.runs.filter((r) => r.scenario.criteria.includes(c.id)).map(
+      (r) => runSection(
+        v,
+        r,
+        r.criteria.find((old) => old.id === c.id) ?? c,
+        true,
+        false,
+        false,
+        "",
+        false,
+        history2
+      )
+    ).join("")}</details>`
+  ).join("");
+  const docs = new Set(criteria.map((c) => c.id.split("/")[0]));
+  const nav = items.map(
+    ({ c, intent, worst }, i) => `${!i || items[i - 1]?.intent !== intent ? `<div class="ev-group">${escapeHtml(intent?.id ?? c.intent)}\u3000${escapeHtml(c.intentTitle)}</div>` : ""}
+ <button type="button" class="ev-entry" data-ev-open="${escapeHtml(c.id)}" aria-current="${i === 0}"><span class="ev-num">${escapeHtml(docs.size > 1 ? c.id : short(c))}<small class="ev-${worst?.color}">${worst?.label}</small></span><span>${escapeHtml(c.title)}</span></button>`
+  ).join("");
+  const cases = items.map(({ c, intent, anchors, runs, active, change, before }, i) => {
+    const selected = active.at(-1);
+    const prev = items[i - 1]?.c;
+    const next = items[i + 1]?.c;
+    return `<section class="ac-case" data-ev-key="${escapeHtml(c.id)}"${i ? " hidden" : ""}>
+ <div class="ac-toolbar ac-ends ev-intent"><button class="ac-link" type="button" data-ev-intent="${escapeHtml(intent?.id ?? "")}">${escapeHtml(intent?.id ?? "")}\u3000${escapeHtml(intent?.statement ?? c.intentTitle)} \u2197</button><span>${i + 1} / ${items.length}</span></div>
+ <div class="ac-toolbar ac-ends"><h2 class="ev-heading" tabindex="-1"><code>${escapeHtml(docs.size > 1 ? c.id : short(c))}</code>${escapeHtml(c.title)}</h2>
+ <select class="btn btn-sm" aria-label="\u5B9F\u884C\u5C65\u6B74">${runs.map((run, k) => `<option value="${run.id}"${selected === run ? " selected" : ""}>Run ${String(k + 1).padStart(2, "0")} \xB7 ${escapeHtml(run.scenario.environment)}${current.has(run) ? "" : " \xB7 \u65E7\u7248"}</option>`).join("")}</select></div>
+ <div class="doc-meta-line">${tag(change, change === "\u6761\u4EF6\u5909\u66F4" ? "warn" : "")}<span class="ev-progress"></span></div>
+ ${before && change === "\u6761\u4EF6\u5909\u66F4" ? `<details><summary>\u57FA\u6E96\u7248\u306E\u6761\u4EF6</summary>${escapeHtml([before.given, before.when, before.expected, ...before.and].join(" \xB7 "))}</details>` : ""}
+ ${runs.map((run) => runSection(v, run, run.criteria.find((old) => old.id === c.id) ?? c, run === selected, current.has(run), active.includes(run), current.has(run) ? links(anchors) : "", reviewed, history2)).join("")}
+ <div class="ac-toolbar ac-ends ev-pager">${prev ? open2(prev, `\u2190 ${short(prev)} ${prev.title}`) : "<span></span>"}${next ? open2(next, `${short(next)} ${next.title} \u2192`) : ""}</div>
+ </section>`;
+  }).join("");
+  const panel = (notes) => `<main id="panel-evidence" class="editorial-shell hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-evidence">
+ <nav class="toc-rail ev-index" aria-label="\u53D7\u3051\u5165\u308C\u6761\u4EF6"><div class="toc-heading">Acceptance Criteria</div><div id="ev-nav">${nav}</div></nav>
+ <article class="editorial-doc">
+ <section class="doc-section" id="ev-overview"><div class="doc-title-row"><h1 class="doc-title">Evidence</h1><span class="branch-text">${v.plan.packetHash.slice(0, 8)}</span></div>
+ <p class="doc-lead">${escapeHtml(brief.summary.headline)}</p>
+ <div class="doc-meta-line">${criteria.length} criteria \xB7 ${v.runs.length} runs ${alerts.length ? tag(`\u8981\u78BA\u8A8D ${alerts.length}\u4EF6`, "warn") : ""} ${deleted.length ? tag(`\u524A\u9664\u30FB\u5BFE\u8C61\u5916 ${deleted.length}\u4EF6`, "warn") : ""}</div></section>
+ <section class="doc-section" id="ev-detail">${cases}</section>${past}
+ ${history2.length ? `<details class="doc-section"><summary>\u904E\u53BB\u306E\u72EC\u7ACB\u30EC\u30D3\u30E5\u30FC\uFF08${history2.length}\uFF09</summary>${history2.map((h) => `<p>${escapeHtml(h.review.verdict)} \xB7 ${escapeHtml(h.review.overview)}</p><div class="doc-hint">\u5BFE\u8C61\u7248 ${h.review.verificationHash} \xB7 \u5B9F\u884C ${h.runHashes.map((r) => r.slice(0, 8)).join(", ")}</div>`).join("")}</details>` : ""}
+ <details class="doc-section compact-details" id="ev-memos"><summary><span class="compact-summary-left"><span class="compact-caret">\u25B8</span><span class="doc-h2">Verification notes</span></span><span class="doc-hint">\u5B9F\u88C5\u8005\u306E\u691C\u8A3C\u30E1\u30E2</span></summary>${notes}</details>
+ </article></main><dialog id="ev-zoom" aria-label="\u753B\u50CF\u306E\u62E1\u5927"><button class="btn btn-sm" type="button">\u9589\u3058\u308B</button><img alt=""></dialog>`;
+  return { summary, forIntent, forFile, panel };
+}
 
 // src/render/file-summary.ts
 var BRIEF_FILES_COMPACT_THRESHOLD = 50;
@@ -26185,6 +28184,81 @@ dialog::backdrop {
   display: none;
 }
 `;
+var EVIDENCE_CSS = `
+#panel-evidence .editorial-doc, #panel-evidence .doc-section, .ac-case, .ev-run, .ac-proof, .ev-index, #ev-nav, .ac-proof article { min-width: 0; overflow-wrap: anywhere; }
+#panel-evidence [hidden] { display:none !important; }
+.ev-index { top:96px; max-height:calc(100vh - 110px); overflow:auto; }
+#ev-nav { display:grid; gap:4px; }
+.ev-index .ev-group { margin:10px 0 2px; padding:0 8px; font-weight:600; color:var(--text-muted); }
+.ev-index button {
+  font:inherit; width:100%; background:none; cursor:pointer; border:0; border-left:2px solid transparent;
+  padding:7px 8px; text-align:left; border-radius:5px; color:var(--text-muted); display:grid; gap:3px; overflow-wrap:anywhere;
+}
+.ev-index button:hover { background:var(--surface-subtle); color:var(--text); }
+.ev-index button[aria-current=true] { color:var(--text); background:var(--accent-soft); border-color:var(--accent); font-weight:600; }
+.ev-num { display:flex; align-items:center; justify-content:space-between; gap:5px; font:600 11px var(--mono); }
+.ev-num small { font:500 11px var(--sans); flex-shrink:0; }
+.ev-warn { color:var(--warn); }
+.ev-ok { color:var(--ok); }
+.ev-danger { color:var(--danger); }
+.ac-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; min-width:0; }
+.ac-ends { justify-content:space-between; }
+.ac-summary { margin-top:12px; }
+.ac-link { font:inherit; color:var(--accent); cursor:pointer; padding:0; border:0; background:none; text-align:left; overflow-wrap:anywhere; }
+.ac-link:hover { text-decoration:underline; }
+.ac-back { padding:8px 12px; background:var(--surface); border-bottom:1px solid var(--border); }
+.ev-intent { margin-bottom:9px; color:var(--text-muted); }
+.ev-heading { font-size:17px; display:flex; align-items:center; gap:8px; margin:0; flex-wrap:wrap; }
+.ev-heading code { font-weight:500; }
+.ac-case select { max-width:100%; }
+.ev-run { margin:9px 0 0; display:grid; gap:10px; color:var(--text-muted); font-size:13px; grid-template-columns:minmax(0,1fr); }
+.ac-line { display:grid; grid-template-columns:42px minmax(0,1fr); gap:7px; }
+.ev-run strong { color:var(--text); }
+.ac-proof { margin:4px 0; border:1px solid var(--border); border-radius:7px; background:var(--surface); overflow:hidden; }
+.ac-proof nav { display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:6px; background:var(--surface-subtle); border-bottom:1px solid var(--border); }
+.ac-proof nav button { padding:4px 11px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.ac-proof nav button[aria-pressed=true] { color:var(--accent); background:var(--surface); border-color:var(--border-strong); }
+.ac-proof article { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:14px; }
+.ac-scroll { overflow:auto; }
+.ac-data { min-width:100%; border-collapse:collapse; font:12px var(--mono); color:var(--text); }
+.ac-data td, .ac-data th { text-align:left; padding:8px; border-bottom:1px solid var(--border); white-space:pre; max-width:450px; overflow:auto; }
+.ac-data th { background:var(--surface-subtle); }
+.ev-run pre { margin:6px 0; font:12px/1.55 var(--mono); max-height:360px; overflow:auto; padding:10px; color:var(--text); background:var(--surface-subtle); border-radius:5px; }
+.ev-run video, .ac-shot img { display:block; margin:auto; max-width:100%; max-height:435px; }
+.ac-shot { display:block; max-width:100%; background:none; border:0; padding:0; cursor:zoom-in; }
+#ev-zoom { padding:12px; max-width:96vw; width:fit-content; max-height:94vh; }
+#ev-zoom img { display:block; max-width:90vw; margin-top:8px; }
+.ac-extra { margin:1px 0 4px; font-size:12px; }
+.ac-extra summary { cursor:pointer; }
+.ac-extra > div { margin-top:7px; }
+.ev-judge { border-top:1px solid var(--border); padding-top:11px; }
+.ev-judge .evidence-link { overflow-wrap:anywhere; }
+.ev-judge button:disabled { cursor:not-allowed; opacity:.5; }
+.ev-judge [data-ev-mark=agreed][aria-pressed=true] { background:var(--ok-soft); color:var(--ok); }
+.ev-judge [data-ev-mark=needs-fix][aria-pressed=true] { background:var(--danger-soft); color:var(--danger); }
+.ac-request { border-left:2px solid var(--border); padding-left:12px; }
+.ev-pager { padding-top:17px; gap:14px; }
+.ev-pager .ac-link { min-height:26px; }
+#ev-memos .compact-list { margin-top:14px; }
+@media(max-width:900px) {
+ .ev-index { max-height:none; }
+ #ev-nav { width:100%; grid-template-columns:repeat(4,minmax(0,1fr)); }
+ .ev-group { display:none; }
+ .ev-index button { padding:5px; font-size:11.5px; line-height:1.45; }
+ .ac-proof article { padding:8px; }
+}
+@media(max-width:620px) {
+ #ev-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .tab-btn { padding:5px 9px; font-size:12px; }
+ .topbar { padding:9px 14px; }
+ .tab-group { max-width:100%; }
+ .tab-count { display:none; }
+ #panel-evidence { grid-template-columns:minmax(0,1fr); padding:15px; }
+ .ac-proof nav button { padding:4px 7px; }
+ .ac-data td { padding:6px 3px; }
+ .ev-intent { font-size:11px; }
+}
+`;
 
 // src/render/html-renderer.ts
 var LARGE_DIFF_FILE_THRESHOLD = 30;
@@ -26273,7 +28347,7 @@ function countAnchoredItemsInHunks(items, hunks, hunkIds) {
   }
   return count;
 }
-function renderGroupFile(groupId, file2, hunkIds, note, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff) {
+function renderGroupFile(groupId, file2, hunkIds, note, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff, forFile) {
   const pathLabel = file2.oldPath !== null ? `${file2.oldPath} \u2192 ${file2.path}` : file2.path;
   const hunksToRender = selectFileHunks(file2, hunkIds);
   const fileLineCount = hunksToRender.reduce(
@@ -26319,11 +28393,12 @@ function renderGroupFile(groupId, file2, hunkIds, note, annotationsByPath, comme
     </div>
     ${renderFileStats(file2)}
   </summary>
+  ${forFile?.(file2.path) ?? ""}
   ${noteBanner}
   ${body}
 </details>`;
 }
-function renderTopicGroup(group, groupRisk, hasFinding, hasReviewerComment, hasAuthorAnnotation, fileByPath, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff) {
+function renderTopicGroup(group, groupRisk, hasFinding, hasReviewerComment, hasAuthorAnnotation, fileByPath, annotationsByPath, commentsByPath, seenFileIds, isLargeDiff, forFile) {
   const filesHtml = group.files.map((ref) => {
     const file2 = fileByPath.get(ref.path);
     if (file2 === void 0) {
@@ -26337,7 +28412,8 @@ function renderTopicGroup(group, groupRisk, hasFinding, hasReviewerComment, hasA
       annotationsByPath,
       commentsByPath,
       seenFileIds,
-      isLargeDiff
+      isLargeDiff,
+      forFile
     );
   }).join("\n");
   const riskBadge = groupRisk === void 0 ? "" : groupRisk === "low" ? `<span class="muted">low risk</span>` : `<span class="quiet-tag ${severityTagClass(groupRisk)}"><span class="status-dot ${groupRisk === "high" ? "status-dot-danger" : "status-dot-warn"}"></span>${escapeHtml(groupRisk)} risk</span>`;
@@ -26484,6 +28560,14 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
     review
   );
   const diffSidebarHtml = renderDiffFileSidebar(packet, sortedGroups, review);
+  const verification = options?.verification;
+  const view = verification ? evidenceView(
+    verification,
+    brief,
+    !!review,
+    options?.previousReviews ?? [],
+    (anchors) => renderEvidenceLinks(anchors, fileIdByPath)
+  ) : void 0;
   const tocItems = [
     `<a class="toc-link is-active" href="#sec-overview">Overview</a>`,
     ...sortedGroups.length > 0 ? [`<a class="toc-link" href="#sec-map">Change Map</a>`] : [],
@@ -26495,7 +28579,7 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
     ] : [],
     `<a class="toc-link" href="#sec-intents">Intents</a>`,
     `<a class="toc-link" href="#sec-decisions">Decisions</a>`,
-    `<a class="toc-link" href="#sec-verification">Verification</a>`
+    view ? "" : `<a class="toc-link" href="#sec-verification">Verification</a>`
   ].join("\n      ");
   const changeMapSection = sortedGroups.length > 0 ? `<section id="sec-map" class="doc-section">
         <div class="section-title-bar">
@@ -26528,6 +28612,7 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
     <div class="compact-body">
       <div><strong>Author:</strong> ${escapeHtml(intent.authorSummary)}</div>
       ${reviewLine}
+      ${view?.forIntent(intent.id) ?? ""}
       <div class="intent-inline-controls">
         <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="agreed" aria-pressed="false">Agreed</button>
         <button type="button" class="whisper-btn decision-btn" data-intent-id="${escapeHtml(intent.id)}" data-decision="needs-fix" aria-pressed="false">Needs Fix</button>
@@ -26581,7 +28666,8 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
       annotationsByPath,
       commentsByPath,
       seenFileIds,
-      isLargeDiff
+      isLargeDiff,
+      view?.forFile
     );
   }).join("\n") : `<section class="topic-group"><div class="empty-note">No non-mechanical changes to review.</div></section>`;
   const mechanicalSection = mechanicalFiles.length > 0 ? `<details class="mechanical-details">
@@ -26596,12 +28682,38 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
       </ul>
     </details>` : "";
   const bundlePayload = {
-    schemaVersion: "2.0",
+    ...verification ? {
+      schemaVersion: "2.1",
+      verification,
+      verificationHash: hashDocument(verification),
+      previousReviews: options?.previousReviews ?? []
+    } : { schemaVersion: "2.0" },
     packet,
     brief,
     briefHash,
     ...review !== void 0 ? { review } : {}
   };
+  const notes = `        <div class="compact-list">
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot" style="background:var(--accent);"></span>
+              <span>Unverified / Assumptions</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.unverified)}
+            </ul>
+          </div>
+          <div class="compact-row">
+            <div class="verify-heading">
+              <span class="status-dot status-dot-ok"></span>
+              <span>Verified</span>
+            </div>
+            <ul class="verify-list">
+              ${renderVerificationListItems(brief.verification.verified)}
+            </ul>
+          </div>
+        </div>
+`;
   const statusSubline = review !== void 0 ? `Author Brief \uFF0B Independent Review (${escapeHtml(review.verdict)})` : "Author Brief\uFF08Review Pending \u2014 run intent-diff-review in a separate session\uFF09";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -26620,7 +28732,7 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
     }
   </script>
   <title>intent-diff: ${escapeHtml(packet.repoName)} (${escapeHtml(packet.baseRef)}..${escapeHtml(packet.headRef)})</title>
-  <style>${REPORT_CSS}</style>
+  <style>${REPORT_CSS}${view ? EVIDENCE_CSS : ""}</style>
 </head>
 <body>
   <header class="topbar">
@@ -26638,6 +28750,7 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
       <button id="tab-btn-brief" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-brief">
         Brief
       </button>
+      ${view ? `<button id="tab-btn-evidence" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-evidence">Evidence</button>` : ""}
       <button id="tab-btn-diff" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-diff">
         Code Diff <span class="tab-count">${nonMechanicalFiles.length} files</span>
       </button>
@@ -26671,6 +28784,7 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
           <span>\xB7</span>
           <span>${statusSubline}</span>
         </div>
+        ${view?.summary ?? ""}
       </section>
 
       ${changeMapSection}
@@ -26695,35 +28809,16 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
         ${decisionsBodyHtml}
       </section>
 
-      <section id="sec-verification" class="doc-section">
+      ${view ? "" : `      <section id="sec-verification" class="doc-section">
         <div class="section-title-bar">
           <h2 class="doc-h2">Verification</h2>
           <span class="doc-hint">Verified: ${brief.verification.verified.length} \xB7 Unverified: ${brief.verification.unverified.length}</span>
         </div>
-        <div class="compact-list">
-          <div class="compact-row">
-            <div class="verify-heading">
-              <span class="status-dot" style="background:var(--accent);"></span>
-              <span>Unverified / Assumptions</span>
-            </div>
-            <ul class="verify-list">
-              ${renderVerificationListItems(brief.verification.unverified)}
-            </ul>
-          </div>
-          <div class="compact-row">
-            <div class="verify-heading">
-              <span class="status-dot status-dot-ok"></span>
-              <span>Verified</span>
-            </div>
-            <ul class="verify-list">
-              ${renderVerificationListItems(brief.verification.verified)}
-            </ul>
-          </div>
-        </div>
-      </section>
+${notes}      </section>`}
     </article>
   </main>
 
+  ${view?.panel(notes) ?? ""}
   <main id="panel-diff" class="container-wide hidden-by-tab" role="tabpanel" aria-labelledby="tab-btn-diff" data-large-diff="${isLargeDiff ? "true" : "false"}">
     <div class="diff-toolbar">
       <div class="toolbar-group">
@@ -26795,18 +28890,147 @@ function renderHtmlReport(packet, brief, briefHash, review, options) {
 `;
 }
 
+// src/cli/reports.ts
+function targetHash(bundle) {
+  return bundle.schemaVersion === "2.1" ? bundle.verificationHash : void 0;
+}
+function history(previous) {
+  return previous.review ? [
+    ...previous.previousReviews,
+    {
+      review: previous.review,
+      runHashes: previous.verification.runs.map((r) => r.runHash)
+    }
+  ] : previous.previousReviews;
+}
+function readReport(path) {
+  const bundle = extractBundleFromHtml(readTextFile(resolve4(path)));
+  if (bundle.schemaVersion === "2.0") return bundle;
+  const verification = {
+    ...bundle.verification,
+    attachmentIssues: inspectAttachments(bundle.verification.runs, path)
+  };
+  const verificationHash = hashDocument(verification);
+  if (verificationHash === bundle.verificationHash) return bundle;
+  const { review: _, ...rest } = bundle;
+  return {
+    ...rest,
+    verification,
+    verificationHash,
+    previousReviews: history(bundle)
+  };
+}
+function reviewEvidence(bundle, source, assets) {
+  const { verification } = bundle;
+  if (assets === void 0) return verification;
+  const issues = inspectAttachments(verification.runs, source, {
+    root: resolve4(assets),
+    includeInline: true
+  });
+  if (hashDocument(issues) !== hashDocument(verification.attachmentIssues))
+    throw new Error("Attachments changed during unpack");
+  return {
+    ...verification,
+    runs: verification.runs.map((run) => ({
+      ...run,
+      artifacts: run.artifacts.map((artifact) => {
+        const { data: _, ...info } = artifact;
+        return issues.some(
+          (i) => i.runId === run.id && i.artifact === artifact.id
+        ) ? info : { ...info, path: assetPath(run, artifact) };
+      })
+    }))
+  };
+}
+function appendOnly(before, after) {
+  if (!after || before.id !== after.id) return false;
+  if (before.runHash === after.runHash) return true;
+  const { runHash: _, ...oldRun } = before;
+  const { runHash: __, ...newRun } = after;
+  return hashDocument(oldRun) === hashDocument({
+    ...newRun,
+    artifacts: newRun.artifacts.slice(0, before.artifacts.length),
+    omissions: newRun.omissions.slice(0, before.omissions.length)
+  });
+}
+function retainHistory(old, next) {
+  const runs = next.verification.runs;
+  if (old.verification.runs.some((r, i) => !appendOnly(r, runs[i])))
+    throw new Error(
+      "Refusing to drop or replace previous runs. Keep the original records or choose a new report path."
+    );
+  const same = old.verificationHash === next.verificationHash && old.briefHash === next.briefHash && old.packet.packetHash === next.packet.packetHash;
+  return {
+    ...next,
+    previousReviews: same ? old.previousReviews : history(old),
+    ...same && old.review ? { review: old.review } : {}
+  };
+}
+function writeReport(bundle, out, assetSource, merge2 = false) {
+  const target = out === void 0 ? void 0 : resolve4(out);
+  const original = target && existsSync5(target) ? readTextFile(target) : void 0;
+  if (original?.trim()) {
+    const old = merge2 && target && assetSource && target === resolve4(assetSource) ? readReport(target) : extractBundleFromHtml(original);
+    if (old.schemaVersion === "2.1") {
+      if (bundle.schemaVersion === "2.0")
+        throw new Error(
+          "Refusing to overwrite an evidence report with a legacy report"
+        );
+      if (!merge2) bundle = retainHistory(old, bundle);
+      else if (old.verificationHash !== bundle.verificationHash || old.briefHash !== bundle.briefHash || old.packet.packetHash !== bundle.packet.packetHash)
+        throw new Error("Output belongs to a different verification");
+    }
+  }
+  if (bundle.schemaVersion === "2.1") {
+    if (!target && bundle.verification.runs.some(
+      (r) => r.artifacts.some((a) => a.data === void 0)
+    ))
+      throw new Error("--out is required for external attachments");
+    if (target && assetSource) {
+      const issues = inspectAttachments(bundle.verification.runs, assetSource, {
+        root: dirname5(target)
+      });
+      if (hashDocument(issues) !== hashDocument(bundle.verification.attachmentIssues))
+        throw new Error("Attachments changed during update");
+    }
+  }
+  const html = renderHtmlReport(
+    bundle.packet,
+    bundle.brief,
+    bundle.briefHash,
+    bundle.review,
+    bundle.schemaVersion === "2.1" ? {
+      verification: bundle.verification,
+      previousReviews: bundle.previousReviews
+    } : void 0
+  );
+  if (target) {
+    if ((existsSync5(target) ? readTextFile(target) : void 0) !== original)
+      throw new Error("Output changed during update");
+    writeTextFileAtomic(target, html);
+    process.stdout.write(`${target}
+`);
+  } else process.stdout.write(html);
+}
+
 // src/cli/main.ts
 var VERSION = "0.3.0";
 var HELP_TEXT = `intent-diff v${VERSION}
 
 Usage:
-  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>] [--worksheet <path>]
-  intent-diff validate-brief --packet <path> --brief <path> [--json]
-  intent-diff build --packet <path> --brief <path> [--out <path>]
-  intent-diff unpack --html <path> [--out <path>]
+  intent-diff extract [--base <ref>] [--working-tree] [--cwd <dir>] [--out <path>] [--worksheet <path>] [--plan <path>]
+      [--acceptance <path> ... | --design-doc <path>] [--baseline <previous-plan>]
+  intent-diff capture command --packet <path> --plan <path> --verification <path> --scenario <id>
+      [--cwd <dir>] [--timeout-ms <n>] [--save-output] [--tap] -- <program> [args...]
+  intent-diff import --plan <path> --verification <path> --scenario <id> [--run <id>]
+      [--root <dir> --source <label> --file <id>=<relative-path> ...]
+      [--missing <id>=<reason> ...] [--not-run <reason> | --unavailable <reason>]
+  intent-diff validate-brief --packet <path> --brief <path> [--plan <path> --verification <path>] [--json]
+  intent-diff build --packet <path> --brief <path> [--plan <path> --verification <path>] [--out <path>]
+  intent-diff unpack --html <path> [--out <path>] [--assets <directory>]
   intent-diff validate-review --html <path> --review <path> [--json]
   intent-diff merge-review --html <path> --review <path> [--out <path>]
-  intent-diff schema [--kind brief|review] [--out <path>]
+  intent-diff schema [--kind brief|review|plan] [--out <path>]
 
 Options:
   -h, --help      Show this help message
@@ -26819,7 +29043,7 @@ var CliUsageError = class extends Error {
   }
 };
 function readPacketAtBoundary(packetPath) {
-  const raw = readJsonFile(resolve(packetPath));
+  const raw = readJsonFile(resolve5(packetPath));
   try {
     return parseDiffPacket(raw);
   } catch (err) {
@@ -26832,10 +29056,6 @@ function readPacketAtBoundary(packetPath) {
     }
     throw err;
   }
-}
-function readBundleFromHtmlPath(htmlPath) {
-  const html = readTextFile(resolve(htmlPath));
-  return extractBundleFromHtml(html);
 }
 function formatValidationIssues(issues) {
   return issues.map((issue2) => {
@@ -26874,21 +29094,39 @@ function handleExtract(args) {
       "working-tree": { type: "boolean", default: false },
       cwd: { type: "string" },
       out: { type: "string" },
-      worksheet: { type: "string" }
+      worksheet: { type: "string" },
+      plan: { type: "string" },
+      acceptance: { type: "string", multiple: true },
+      "design-doc": { type: "string" },
+      baseline: { type: "string" }
     },
     strict: true,
     allowPositionals: false
   });
-  const cwd = resolve(values.cwd ?? process.cwd());
+  const cwd = resolve5(values.cwd ?? process.cwd());
   const packet = extractDiffPacketFromGit({
     cwd,
     ...values.base !== void 0 ? { baseRef: values.base } : {},
     includeWorkingTree: values["working-tree"]
   });
+  if (!values.plan && (values.acceptance || values["design-doc"] || values.baseline))
+    throw new CliUsageError("Use --plan to save acceptance inputs");
+  const plan = values.plan ? extractPlan(packet, {
+    cwd,
+    acceptance: values.acceptance,
+    designDoc: values["design-doc"],
+    baseline: values.baseline
+  }) : void 0;
+  if (values.plan && plan)
+    writeTextFileAtomic(
+      resolve5(values.plan),
+      `${JSON.stringify(plan, null, 2)}
+`
+    );
   const serialized = `${JSON.stringify(packet, null, 2)}
 `;
   if (values.out !== void 0) {
-    const outPath = resolve(values.out);
+    const outPath = resolve5(values.out);
     writeTextFile(outPath, serialized);
     process.stdout.write(`${outPath}
 `);
@@ -26896,8 +29134,8 @@ function handleExtract(args) {
     process.stdout.write(serialized);
   }
   if (values.worksheet !== void 0) {
-    const worksheetPath = resolve(values.worksheet);
-    const worksheet = generateBriefWorksheet(packet);
+    const worksheetPath = resolve5(values.worksheet);
+    const worksheet = generateBriefWorksheet(packet, plan?.acceptance);
     writeTextFile(worksheetPath, `${JSON.stringify(worksheet, null, 2)}
 `);
     process.stdout.write(`${worksheetPath}
@@ -26910,6 +29148,8 @@ function handleValidateBrief(args) {
     options: {
       packet: { type: "string" },
       brief: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
       json: { type: "boolean", default: false }
     },
     strict: true,
@@ -26921,8 +29161,25 @@ function handleValidateBrief(args) {
     );
   }
   const packet = readPacketAtBoundary(values.packet);
-  const rawBrief = readJsonFile(resolve(values.brief));
+  const rawBrief = readJsonFile(resolve5(values.brief));
   const result = validateAuthorBrief(packet, rawBrief);
+  if (result.ok) {
+    try {
+      loadVerification(packet, result.brief, values.plan, values.verification);
+    } catch (err) {
+      return emitValidationOutput(
+        false,
+        [
+          {
+            code: "INVALID_VERIFICATION",
+            path: "verification",
+            message: err instanceof Error ? err.message : "Invalid verification"
+          }
+        ],
+        values.json
+      );
+    }
+  }
   return emitValidationOutput(
     result.ok,
     result.ok ? [] : result.issues,
@@ -26935,6 +29192,8 @@ function handleBuild(args) {
     options: {
       packet: { type: "string" },
       brief: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
       out: { type: "string" }
     },
     strict: true,
@@ -26946,7 +29205,7 @@ function handleBuild(args) {
     );
   }
   const packet = readPacketAtBoundary(values.packet);
-  const rawBrief = readJsonFile(resolve(values.brief));
+  const rawBrief = readJsonFile(resolve5(values.brief));
   const result = validateAuthorBrief(packet, rawBrief);
   if (!result.ok) {
     process.stderr.write(
@@ -26957,15 +29216,24 @@ ${formatValidationIssues(result.issues)}
     return 1;
   }
   const briefHash = computeBriefHash(result.brief);
-  const html = renderHtmlReport(packet, result.brief, briefHash);
-  if (values.out !== void 0) {
-    const outPath = resolve(values.out);
-    writeTextFileAtomic(outPath, html);
-    process.stdout.write(`${outPath}
-`);
-  } else {
-    process.stdout.write(html);
-  }
+  const verification = loadVerification(
+    packet,
+    result.brief,
+    values.plan,
+    values.verification
+  );
+  const common2 = { packet, brief: result.brief, briefHash };
+  writeReport(
+    verification ? {
+      schemaVersion: "2.1",
+      ...common2,
+      verification,
+      verificationHash: hashDocument(verification),
+      previousReviews: []
+    } : { schemaVersion: "2.0", ...common2 },
+    values.out,
+    values.verification
+  );
   return 0;
 }
 function handleUnpack(args) {
@@ -26973,6 +29241,7 @@ function handleUnpack(args) {
     args: [...args],
     options: {
       html: { type: "string" },
+      assets: { type: "string" },
       out: { type: "string" }
     },
     strict: true,
@@ -26981,23 +29250,31 @@ function handleUnpack(args) {
   if (values.html === void 0) {
     throw new CliUsageError("unpack requires --html <path>.");
   }
-  const bundle = readBundleFromHtmlPath(values.html);
+  if (values.out && resolve5(values.out) === resolve5(values.html))
+    throw new CliUsageError("Unpack output must differ from the input HTML");
+  const bundle = readReport(values.html);
   const unpacked = {
-    schemaVersion: "2.0",
+    schemaVersion: bundle.schemaVersion,
+    ...bundle.schemaVersion === "2.1" ? {
+      verification: reviewEvidence(bundle, values.html, values.assets),
+      verificationHash: bundle.verificationHash
+    } : {},
     packet: bundle.packet,
     brief: bundle.brief,
     briefHash: bundle.briefHash,
     worksheet: generateReviewWorksheet(
       bundle.packet,
       bundle.brief,
-      bundle.briefHash
+      bundle.briefHash,
+      targetHash(bundle),
+      bundle.schemaVersion === "2.1" ? bundle.verification : void 0
     )
   };
   const serialized = `${JSON.stringify(unpacked, null, 2)}
 `;
   if (values.out !== void 0) {
-    const outPath = resolve(values.out);
-    writeTextFile(outPath, serialized);
+    const outPath = resolve5(values.out);
+    writeTextFileAtomic(outPath, serialized);
     process.stdout.write(`${outPath}
 `);
   } else {
@@ -27020,13 +29297,14 @@ function handleValidateReview(args) {
       "validate-review requires both --html <path> and --review <path>."
     );
   }
-  const bundle = readBundleFromHtmlPath(values.html);
-  const rawReview = readJsonFile(resolve(values.review));
+  const bundle = readReport(values.html);
+  const rawReview = readJsonFile(resolve5(values.review));
   const result = validateIndependentReview(
     bundle.packet,
     bundle.brief,
     bundle.briefHash,
-    rawReview
+    rawReview,
+    targetHash(bundle)
   );
   return emitValidationOutput(
     result.ok,
@@ -27050,14 +29328,15 @@ function handleMergeReview(args) {
       "merge-review requires both --html <path> and --review <path>."
     );
   }
-  const htmlPath = resolve(values.html);
-  const bundle = readBundleFromHtmlPath(htmlPath);
-  const rawReview = readJsonFile(resolve(values.review));
+  const htmlPath = resolve5(values.html);
+  const bundle = readReport(htmlPath);
+  const rawReview = readJsonFile(resolve5(values.review));
   const result = validateIndependentReview(
     bundle.packet,
     bundle.brief,
     bundle.briefHash,
-    rawReview
+    rawReview,
+    targetHash(bundle)
   );
   if (!result.ok) {
     process.stderr.write(
@@ -27067,17 +29346,79 @@ ${formatValidationIssues(result.issues)}
     );
     return 1;
   }
-  const mergedHtml = renderHtmlReport(
-    bundle.packet,
-    bundle.brief,
-    bundle.briefHash,
-    result.review
+  writeReport(
+    { ...bundle, review: result.review },
+    values.out ?? htmlPath,
+    htmlPath,
+    true
   );
-  const targetPath = values.out !== void 0 ? resolve(values.out) : htmlPath;
-  writeTextFileAtomic(targetPath, mergedHtml);
-  process.stdout.write(`${targetPath}
-`);
   return 0;
+}
+async function handleCapture(args) {
+  const delimiter = args.indexOf("--");
+  if (args[0] !== "command" || delimiter < 1 || !args[delimiter + 1])
+    throw new CliUsageError(
+      "Use capture command [options] -- <program> [args...]"
+    );
+  const { values } = parseArgs({
+    args: args.slice(1, delimiter),
+    options: {
+      packet: { type: "string" },
+      plan: { type: "string" },
+      verification: { type: "string" },
+      scenario: { type: "string" },
+      cwd: { type: "string" },
+      "timeout-ms": { type: "string" },
+      "save-output": { type: "boolean" },
+      tap: { type: "boolean" }
+    }
+  });
+  const { packet, plan, verification, scenario } = values;
+  if (!packet || !plan || !verification || !scenario)
+    throw new CliUsageError(
+      "capture command requires --packet, --plan, --verification and --scenario"
+    );
+  const result = await captureCommand(
+    readPacketAtBoundary(packet),
+    plan,
+    verification,
+    scenario,
+    {
+      cwd: resolve5(values.cwd ?? process.cwd()),
+      argv: args.slice(delimiter + 1),
+      timeout: Number(values["timeout-ms"] ?? 12e4),
+      saveOutput: !!values["save-output"],
+      tap: !!values.tap
+    }
+  );
+  process.stdout.write(`${result.id}
+`);
+  return result.ok ? 0 : 1;
+}
+function handleImport(args) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      plan: { type: "string" },
+      verification: { type: "string" },
+      scenario: { type: "string" },
+      run: { type: "string" },
+      root: { type: "string" },
+      source: { type: "string" },
+      file: { type: "string", multiple: true },
+      missing: { type: "string", multiple: true },
+      "not-run": { type: "string" },
+      unavailable: { type: "string" }
+    }
+  });
+  const { plan, verification, scenario } = values;
+  if (!plan || !verification || !scenario)
+    throw new CliUsageError(
+      "import requires --plan, --verification and --scenario"
+    );
+  const id = recordImport({ ...values, plan, verification, scenario });
+  process.stdout.write(`${id}
+`);
 }
 function handleSchema(args) {
   const { values } = parseArgs({
@@ -27094,15 +29435,17 @@ function handleSchema(args) {
     schema = getBriefJsonSchema();
   } else if (values.kind === "review") {
     schema = getReviewJsonSchema();
+  } else if (values.kind === "plan") {
+    schema = external_exports.toJSONSchema(PlanSchema);
   } else {
     throw new CliUsageError(
-      `Unknown schema kind "${values.kind}". Expected "brief" or "review".`
+      `Unknown schema kind "${values.kind}". Expected "brief", "review" or "plan".`
     );
   }
   const serialized = `${JSON.stringify(schema, null, 2)}
 `;
   if (values.out !== void 0) {
-    const outPath = resolve(values.out);
+    const outPath = resolve5(values.out);
     writeTextFile(outPath, serialized);
     process.stdout.write(`${outPath}
 `);
@@ -27110,7 +29453,7 @@ function handleSchema(args) {
     process.stdout.write(serialized);
   }
 }
-function main() {
+async function main() {
   const rawArgs = process.argv.slice(2);
   const first = rawArgs[0];
   if (first === void 0 || first === "-h" || first === "--help") {
@@ -27124,6 +29467,11 @@ function main() {
   }
   const subArgs = rawArgs.slice(1);
   switch (first) {
+    case "capture":
+      return handleCapture(subArgs);
+    case "import":
+      handleImport(subArgs);
+      return 0;
     case "extract":
       handleExtract(subArgs);
       return 0;
@@ -27148,7 +29496,7 @@ function main() {
   }
 }
 try {
-  const exitCode = main();
+  const exitCode = await main();
   process.exitCode = exitCode;
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);
